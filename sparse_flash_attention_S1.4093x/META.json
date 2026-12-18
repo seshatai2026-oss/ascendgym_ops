@@ -1,0 +1,18 @@
+{
+  "op": "sparse_flash_attention",
+  "speedup": 1.4093199552181634,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 26.63688,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 18.90052,
+    "version": "v8",
+    "status": "passed"
+  },
+  "candidate_evaluations": 8,
+  "summary": "Optimized sparse_flash_attention from 26.637us (baseline v1) to 18.901us (best v8) = 1.41x speedup (29% reduction), all 10 correctness cases pass.\n\nRoot cause: tiling always used all 26 AIC cores (coreNum_=aicNum_). For small/medium cases (work=B*S1*G=32..384) the kernel is overhead-bound (scalar ratio 0.34-0.63, MAC ratio ~0.01); each active core pays a fixed launch/preload cost, so more cores = slower.\n\nFix (op_host/sparse_flash_attention_tiling.cpp only, no kernel changes): core-count heuristic in SFAMlaTiling::InitParams() balancing per-core work vs fixed per-core overhead: work<256 -> threshold 16 (more cores); work 256-511 -> threshold 32 (fewer cores ~8); work>=512 -> threshold 16 (all cores, compute/memory-bound). SplitBalanced() uses coreNum_. This cut cross-core overhead on the 8 small/medium cases (e.g. case2 21.26->12.0us, case9 20.34->13.1us) while keeping the 2 large cases (work 384/768) on appropriate core counts.\n\nExplored/rejected: CMakeLists fusion flags (broke build, reverted); uniform threshold 32 (20.98us worse); threshold 48 for medium (19.46us worse); extending threshold 48 to 512-1023 (19.32us worse). Verified robustness: same code measured 19.151us (v5) and 18.901us (v8).\n\nRemaining cost: the 2 largest cases (work 384/768, ~20-24us) are compute/memory-bound and already use appropriate core counts; further gains would need kernel-level scalar-op reductions in the 1031-line Process(), beyond safe reach given the ~400-line read limit on the large kernel/tiling files."
+}

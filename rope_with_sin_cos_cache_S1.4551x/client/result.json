@@ -1,0 +1,413 @@
+{
+  "schema_version": "klens-client-result-v1",
+  "success": true,
+  "op_name": "rope_with_sin_cos_cache",
+  "termination_reason": "no_reasonable_next_step",
+  "summary": "Restored the original baseline (v1) after 3 tiling.cpp reconstruction attempts failed to compile, then verified it passes all 10 frozen accuracy cases and recorded a warm best of 47.987 us (metric = mean(RopeWithSinCosCache kernels) + mean(Cast kernels) = 43.9 + 4.08 us), down from the initial cold 69.8 us. Note: the 69.8->48.0 delta is NPU warmup, not a code change (workspace = original v1).\n\nI could not safely apply a real code optimization due to three hard tool constraints:\n1) View truncation (~6KB): the performance-critical code is in the truncated tail of large files — tiling TilingCompute (tiling.cpp is 20KB/402 lines, only first ~30% visible) and the kernel Process/Compute loops (kernel .h is 35-38KB/710 lines, only first ~18% visible). I cannot see the tiling/loop logic needed to optimize.\n2) Hidden compile errors: the compile log is truncated to the file listing only (no gcc error), so reconstruction failures are undiagnosable.\n3) The required optimization reference (workspace/interleave_rope*.md) is not reachable via the board tools.\n\nThe one optimization identifiable from visible code (kernel uses BUFFER_NUM=1, no double-buffering; profiling shows MTE2 load and Vec compute largely serialized, AIV MTE2 ratio ~0.31 / Vec ratio ~0.48 on the dominant 2048-token case at 219.6 us) would require editing the Process loop and the tiling UB calculation — both in the invisible truncated region — so a blind change risks breaking the passing baseline with no diagnostic feedback. The current verified state is the passing original baseline at 47.987 us.",
+  "candidate_evaluations": 9,
+  "candidate_solutions_target": 80,
+  "baseline": {
+    "duration_us": 69.82658,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 47.98704499999999,
+    "version": "v3",
+    "status": "passed"
+  },
+  "speedup": 1.4551131456417044,
+  "final_verification": {
+    "requested": 5,
+    "valid": true,
+    "evaluations": [
+      {
+        "evaluation_id": "RF001",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 48.54666125,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v3",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "updated": false
+            },
+            "duration_ms": 0.04854666125,
+            "exec_time_us": 48.54666125,
+            "exec_time_us_legacy": 574.0514000000001,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version4",
+              "version": 4
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/rope_with_sin_cos_cache/rope_with_sin_cos_cache",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_20261202_072603.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — rope_with_sin_cos_cache\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 42 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| RopeWithSinCosCache | `3,8;4096;4096;256,128` | `8,512;8,512` | 8.072 | 6.758 | 0.825 | 0.122 | 0.393 | 0.280 | 0.037 |\n| Cast | `8,512` | `8,512` | 1.432 | 0.768 | 0.030 | 0.039 | 0.375 | 0.351 | 0.194 |\n| Cast | `8,512` | `8,512` | 1.232 | 0.610 | 0.030 | 0.050 | 0.468 | 0.190 | 0.244 |\n| Cast | `8,512` | `8,512` | 1.408 | 0.786 | 0.030 | 0.039 | 0.408 | 0.330 | 0.190 |\n| Cast | `8,512` | `8,512` | 1.256 | 0.617 | 0.030 | 0.049 | 0.470 | 0.194 | 0.237 |\n| RopeWithSinCosCache | `3,16;32768;8192;256,64` | `16,2048;16,512` | 11.688 | 9.489 | 1.244 | 0.131 | 0.316 | 0.205 | 0.029 |\n| Cast | `16,2048` | `16,2048` | 5.908 | 3.652 | 0.030 | 0.008 | 0.044 | 0.139 | 0.181 |\n| Cast | `16,2048` | `16,2048` | 3.964 | 1.859 | 0.030 | 0.016 | 0.164 | 0.162 | 0.198 |\n| Cast | `16,512` | `16,512` | 1.564 | 0.828 | 0.030 | 0.037 | 0.444 | 0.311 | 0.173 |\n| Cast | `16,512` | `16,512` | 1.448 | 0.697 | 0.030 | 0.043 | 0.542 | 0.168 | 0.206 |\n| RopeWithSinCosCache | `4,64;65536;65536;512,128` | `64,1024;64,1024` | 25.533 | 20.292 | 1.185 | 0.058 | 0.149 | 0.211 | 0.036 |\n| RopeWithSinCosCache | `3,512;1048576;262144;1024,128` | `512,2048;512,512` | 69.569 | 64.519 | 25.234 | 0.391 | 0.295 | 0.232 | 0.028 |\n| Cast | `512,2048` | `512,2048` | 8.880 | 7.137 | 0.238 | 0.033 | 0.028 | 0.450 | 0.217 |\n| Cast | `512,2048` | `512,2048` | 3.832 | 2.390 | 0.232 | 0.097 | 0.390 | 0.297 | 0.379 |\n| Cast | `512,512` | `512,512` | 8.388 | 6.827 | 0.068 | 0.010 | 0.024 | 0.261 | 0.210 |\n| Cast | `512,512` | `512,512` | 3.012 | 1.518 | 0.068 | 0.045 | 0.561 | 0.162 | 0.209 |\n| RopeWithSinCosCache | `3,1;512;512;128,64` | `1,512;1,512` | 9.064 | 8.547 | 1.430 | 0.167 | 0.400 | 0.206 | 0.030 |\n| Cast | `1,512` | `1,512` | 1.336 | 0.813 | 0.026 | 0.032 | 0.322 | 0.297 | 0.170 |\n| Cast | `1,512` | `1,512` | 1.216 | 0.695 | 0.026 | 0.037 | 0.380 | 0.166 | 0.200 |\n| Cast | `1,512` | `1,512` | 1.396 | 0.861 | 0.026 | 0.030 | 0.347 | 0.276 | 0.165 |\n| Cast | `1,512` | `1,512` | 1.248 | 0.718 | 0.026 | 0.037 | 0.392 | 0.154 | 0.198 |\n| RopeWithSinCosCache | `3,2048;8388608;2097152;4096,128` | `2048,4096;2048,1024` | 222.041 | 216.348 | 102.790 | 0.475 | 0.263 | 0.313 | 0.058 |\n| Cast | `2048,4096` | `2048,4096` | 18.061 | 16.191 | 1.765 | 0.109 | 0.038 | 0.785 | 0.553 |\n| Cast | `2048,4096` | `2048,4096` | 10.844 | 9.138 | 1.760 | 0.193 | 0.134 | 0.397 | 0.836 |\n| Cast | `2048,1024` | `2048,1024` | 5.428 | 3.932 | 0.451 | 0.115 | 0.231 | 0.643 | 0.489 |\n| Cast | `2048,1024` | `2048,1024` | 4.796 | 3.269 | 0.451 | 0.138 | 0.301 | 0.345 | 0.557 |\n| RopeWithSinCosCache | `3,32;32768;4096;512,128` | `32,1024;32,128` | 17.864 | 13.906 | 0.911 | 0.066 | 0.187 | 0.191 | 0.026 |\n| RopeWithSinCosCache | `3,128;131072;131072;1024,64` | `128,1024;128,1024` | 32.068 | 26.660 | 2.166 | 0.081 | 0.175 | 0.209 | 0.025 |\n| Cast | `128,1024` | `128,1024` | 8.228 | 5.817 | 0.045 | 0.008 | 0.028 | 0.238 | 0.156 |\n| Cast | `128,1024` | `128,1024` | 2.908 | 1.374 | 0.045 | 0.033 | 0.616 | 0.144 | 0.172 |\n| Cast | `128,1024` | `128,1024` | 3.084 | 1.471 | 0.045 | 0.031 | 0.546 | 0.255 | 0.148 |\n| Cast | `128,1024` | `128,1024` | 2.820 | 1.337 | 0.045 | 0.034 | 0.603 | 0.158 | 0.183 |\n| RopeWithSinCosCache | `4,256;131072;131072;2048,128` | `256,512;256,512` | 38.937 | 34.484 | 5.458 | 0.158 | 0.217 | 0.333 | 0.014 |\n| Cast | `256,512` | `256,512` | 8.200 | 5.425 | 0.045 | 0.008 | 0.030 | 0.248 | 0.102 |\n| Cast | `256,512` | `256,512` | 2.876 | 1.340 | 0.045 | 0.034 | 0.623 | 0.137 | 0.169 |\n| Cast | `256,512` | `256,512` | 2.988 | 1.463 | 0.045 | 0.031 | 0.552 | 0.246 | 0.151 |\n| Cast | `256,512` | `256,512` | 2.984 | 1.400 | 0.045 | 0.033 | 0.643 | 0.135 | 0.168 |\n| RopeWithSinCosCache | `3,16;12288;12288;256,64` | `16,768;16,768` | 10.364 | 7.704 | 0.786 | 0.102 | 0.357 | 0.250 | 0.035 |\n| Cast | `16,768` | `16,768` | 1.752 | 0.901 | 0.030 | 0.034 | 0.475 | 0.300 | 0.158 |\n| Cast | `16,768` | `16,768` | 1.616 | 0.754 | 0.030 | 0.040 | 0.575 | 0.156 | 0.189 |\n| Cast | `16,768` | `16,768` | 1.780 | 0.902 | 0.030 | 0.034 | 0.432 | 0.305 | 0.158 |\n| Cast | `16,768` | `16,768` | 2.964 | 1.645 | 0.030 | 0.018 | 0.101 | 0.115 | 0.141 |\n\n- **Total Task Duration:** 574.051 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 48.547 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_results_RopeWithSinCosCache_20261202_072603/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "current_version": 4,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version4",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_exec_time_us": null,
+            "best_version": null,
+            "deleted_count": 0,
+            "deleted_files": [],
+            "failed_count": 0,
+            "failed_files": [],
+            "message": "restored 18 file(s), deleted 0 stale file(s) from rope_with_sin_cos_cache_version3",
+            "op_name": "rope_with_sin_cos_cache",
+            "requested_version": "v3",
+            "restored_count": 18,
+            "restored_files": [
+              {
+                "bytes_written": 15788,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_rope_with_sin_cos_cache.cpp"
+              },
+              {
+                "bytes_written": 3784,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_rope_with_sin_cos_cache.h"
+              },
+              {
+                "bytes_written": 3951,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_rope_with_sin_cos_cache_v2.h"
+              },
+              {
+                "bytes_written": 3224,
+                "changed": false,
+                "file_path": "op_host/op_api/rope_with_sin_cos_cache.cpp"
+              },
+              {
+                "bytes_written": 1617,
+                "changed": false,
+                "file_path": "op_host/op_api/rope_with_sin_cos_cache.h"
+              },
+              {
+                "bytes_written": 922,
+                "changed": false,
+                "file_path": "op_host/op_api/rsqrt.h"
+              },
+              {
+                "bytes_written": 5819,
+                "changed": false,
+                "file_path": "op_host/rope_with_sin_cos_cache_def.cpp"
+              },
+              {
+                "bytes_written": 2630,
+                "changed": false,
+                "file_path": "op_host/rope_with_sin_cos_cache_infershape.cpp"
+              },
+              {
+                "bytes_written": 20321,
+                "changed": false,
+                "file_path": "op_host/rope_with_sin_cos_cache_tiling.cpp"
+              },
+              {
+                "bytes_written": 2661,
+                "changed": false,
+                "file_path": "op_host/rope_with_sin_cos_cache_tiling.h"
+              },
+              {
+                "bytes_written": 6838,
+                "changed": false,
+                "file_path": "op_kernel/arch35/rope_with_sin_cos_cache_base.h"
+              },
+              {
+                "bytes_written": 36417,
+                "changed": false,
+                "file_path": "op_kernel/arch35/rope_with_sin_cos_cache_f_bf16.h"
+              },
+              {
+                "bytes_written": 33182,
+                "changed": false,
+                "file_path": "op_kernel/arch35/rope_with_sin_cos_cache_fp32.h"
+              },
+              {
+                "bytes_written": 2303,
+                "changed": false,
+                "file_path": "op_kernel/rope_with_sin_cos_cache.cpp"
+              },
+              {
+                "bytes_written": 2274,
+                "changed": false,
+                "file_path": "op_kernel/rope_with_sin_cos_cache_apt.cpp"
+              },
+              {
+                "bytes_written": 7620,
+                "changed": false,
+                "file_path": "op_kernel/rope_with_sin_cos_cache_base.h"
+              },
+              {
+                "bytes_written": 38177,
+                "changed": false,
+                "file_path": "op_kernel/rope_with_sin_cos_cache_f_bf16.h"
+              },
+              {
+                "bytes_written": 35035,
+                "changed": false,
+                "file_path": "op_kernel/rope_with_sin_cos_cache_fp32.h"
+              }
+            ],
+            "restored_version": "rope_with_sin_cos_cache_version3",
+            "success": true,
+            "version_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+            "version_info": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "current_version": 3,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            },
+            "workspace_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/rope_with_sin_cos_cache/rope_with_sin_cos_cache"
+          },
+          "tool_name": "restore_op_version"
+        }
+      },
+      {
+        "evaluation_id": "RF002",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 49.184725,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v3",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "updated": false
+            },
+            "duration_ms": 0.049184725,
+            "exec_time_us": 49.184725,
+            "exec_time_us_legacy": 581.8124,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version5",
+              "version": 5
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/rope_with_sin_cos_cache/rope_with_sin_cos_cache",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_20261202_072804.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — rope_with_sin_cos_cache\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 42 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| RopeWithSinCosCache | `3,8;4096;4096;256,128` | `8,512;8,512` | 8.304 | 6.839 | 0.826 | 0.121 | 0.390 | 0.269 | 0.038 |\n| Cast | `8,512` | `8,512` | 1.424 | 0.760 | 0.030 | 0.040 | 0.376 | 0.363 | 0.183 |\n| Cast | `8,512` | `8,512` | 1.216 | 0.602 | 0.030 | 0.050 | 0.477 | 0.197 | 0.228 |\n| Cast | `8,512` | `8,512` | 1.428 | 0.760 | 0.030 | 0.040 | 0.381 | 0.359 | 0.181 |\n| Cast | `8,512` | `8,512` | 1.216 | 0.601 | 0.030 | 0.050 | 0.469 | 0.200 | 0.232 |\n| RopeWithSinCosCache | `3,16;32768;8192;256,64` | `16,2048;16,512` | 11.764 | 9.654 | 1.251 | 0.130 | 0.296 | 0.194 | 0.029 |\n| Cast | `16,2048` | `16,2048` | 5.980 | 3.661 | 0.030 | 0.008 | 0.043 | 0.135 | 0.176 |\n| Cast | `16,2048` | `16,2048` | 3.972 | 1.878 | 0.030 | 0.016 | 0.153 | 0.165 | 0.196 |\n| Cast | `16,512` | `16,512` | 1.636 | 0.876 | 0.030 | 0.035 | 0.453 | 0.313 | 0.164 |\n| Cast | `16,512` | `16,512` | 1.448 | 0.708 | 0.030 | 0.043 | 0.545 | 0.169 | 0.202 |\n| RopeWithSinCosCache | `4,64;65536;65536;512,128` | `64,1024;64,1024` | 28.309 | 22.954 | 1.188 | 0.052 | 0.118 | 0.197 | 0.033 |\n| RopeWithSinCosCache | `3,512;1048576;262144;1024,128` | `512,2048;512,512` | 69.141 | 63.471 | 25.221 | 0.397 | 0.302 | 0.231 | 0.027 |\n| Cast | `512,2048` | `512,2048` | 9.432 | 7.743 | 0.238 | 0.031 | 0.084 | 0.410 | 0.200 |\n| Cast | `512,2048` | `512,2048` | 3.832 | 2.313 | 0.232 | 0.101 | 0.394 | 0.286 | 0.384 |\n| Cast | `512,512` | `512,512` | 8.548 | 6.933 | 0.068 | 0.010 | 0.024 | 0.286 | 0.183 |\n| Cast | `512,512` | `512,512` | 3.140 | 1.560 | 0.068 | 0.044 | 0.599 | 0.148 | 0.188 |\n| RopeWithSinCosCache | `3,1;512;512;128,64` | `1,512;1,512` | 9.152 | 8.624 | 1.424 | 0.165 | 0.395 | 0.205 | 0.028 |\n| Cast | `1,512` | `1,512` | 1.372 | 0.840 | 0.026 | 0.031 | 0.319 | 0.308 | 0.162 |\n| Cast | `1,512` | `1,512` | 1.196 | 0.687 | 0.026 | 0.038 | 0.401 | 0.150 | 0.198 |\n| Cast | `1,512` | `1,512` | 1.304 | 0.816 | 0.026 | 0.032 | 0.329 | 0.299 | 0.164 |\n| Cast | `1,512` | `1,512` | 1.188 | 0.682 | 0.026 | 0.038 | 0.399 | 0.159 | 0.189 |\n| RopeWithSinCosCache | `3,2048;8388608;2097152;4096,128` | `2048,4096;2048,1024` | 220.948 | 213.508 | 102.784 | 0.482 | 0.264 | 0.314 | 0.058 |\n| Cast | `2048,4096` | `2048,4096` | 18.293 | 16.280 | 1.765 | 0.108 | 0.034 | 0.790 | 0.543 |\n| Cast | `2048,4096` | `2048,4096` | 10.928 | 9.207 | 1.760 | 0.191 | 0.133 | 0.399 | 0.833 |\n| Cast | `2048,1024` | `2048,1024` | 5.636 | 4.060 | 0.451 | 0.111 | 0.247 | 0.634 | 0.461 |\n| Cast | `2048,1024` | `2048,1024` | 4.760 | 3.330 | 0.451 | 0.136 | 0.293 | 0.367 | 0.551 |\n| RopeWithSinCosCache | `3,32;32768;4096;512,128` | `32,1024;32,128` | 19.392 | 15.578 | 0.915 | 0.059 | 0.165 | 0.160 | 0.026 |\n| RopeWithSinCosCache | `3,128;131072;131072;1024,64` | `128,1024;128,1024` | 32.913 | 28.344 | 2.163 | 0.077 | 0.177 | 0.228 | 0.023 |\n| Cast | `128,1024` | `128,1024` | 8.248 | 5.939 | 0.045 | 0.008 | 0.028 | 0.235 | 0.164 |\n| Cast | `128,1024` | `128,1024` | 3.084 | 1.424 | 0.045 | 0.032 | 0.658 | 0.127 | 0.149 |\n| Cast | `128,1024` | `128,1024` | 3.112 | 1.472 | 0.045 | 0.031 | 0.562 | 0.240 | 0.147 |\n| Cast | `128,1024` | `128,1024` | 2.864 | 1.343 | 0.045 | 0.034 | 0.614 | 0.146 | 0.184 |\n| RopeWithSinCosCache | `4,256;131072;131072;2048,128` | `256,512;256,512` | 39.973 | 35.005 | 5.453 | 0.156 | 0.232 | 0.309 | 0.011 |\n| Cast | `256,512` | `256,512` | 8.640 | 6.591 | 0.045 | 0.007 | 0.116 | 0.184 | 0.172 |\n| Cast | `256,512` | `256,512` | 2.888 | 1.353 | 0.045 | 0.034 | 0.621 | 0.141 | 0.169 |\n| Cast | `256,512` | `256,512` | 3.048 | 1.487 | 0.045 | 0.031 | 0.553 | 0.247 | 0.149 |\n| Cast | `256,512` | `256,512` | 2.868 | 1.345 | 0.045 | 0.034 | 0.625 | 0.144 | 0.175 |\n| RopeWithSinCosCache | `3,16;12288;12288;256,64` | `16,768;16,768` | 11.057 | 8.351 | 0.789 | 0.095 | 0.357 | 0.238 | 0.032 |\n| Cast | `16,768` | `16,768` | 1.740 | 0.864 | 0.030 | 0.035 | 0.460 | 0.305 | 0.166 |\n| Cast | `16,768` | `16,768` | 1.572 | 0.727 | 0.030 | 0.042 | 0.557 | 0.162 | 0.198 |\n| Cast | `16,768` | `16,768` | 1.716 | 0.870 | 0.030 | 0.035 | 0.413 | 0.311 | 0.165 |\n| Cast | `16,768` | `16,768` | 3.128 | 1.837 | 0.030 | 0.017 | 0.133 | 0.106 | 0.122 |\n\n- **Total Task Duration:** 581.812 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 49.185 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_results_RopeWithSinCosCache_20261202_072804/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "current_version": 5,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version5",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF003",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 49.120043749999994,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v3",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "updated": false
+            },
+            "duration_ms": 0.049120043749999995,
+            "exec_time_us": 49.120043749999994,
+            "exec_time_us_legacy": 584.4022,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version6",
+              "version": 6
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/rope_with_sin_cos_cache/rope_with_sin_cos_cache",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_20261202_072953.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — rope_with_sin_cos_cache\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 42 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| RopeWithSinCosCache | `3,8;4096;4096;256,128` | `8,512;8,512` | 8.156 | 6.800 | 0.825 | 0.121 | 0.393 | 0.270 | 0.039 |\n| Cast | `8,512` | `8,512` | 1.412 | 0.794 | 0.030 | 0.038 | 0.402 | 0.350 | 0.174 |\n| Cast | `8,512` | `8,512` | 1.224 | 0.602 | 0.030 | 0.050 | 0.469 | 0.200 | 0.230 |\n| Cast | `8,512` | `8,512` | 1.392 | 0.741 | 0.030 | 0.041 | 0.377 | 0.355 | 0.187 |\n| Cast | `8,512` | `8,512` | 1.208 | 0.601 | 0.030 | 0.050 | 0.476 | 0.198 | 0.230 |\n| RopeWithSinCosCache | `3,16;32768;8192;256,64` | `16,2048;16,512` | 11.252 | 9.102 | 1.232 | 0.135 | 0.316 | 0.208 | 0.031 |\n| Cast | `16,2048` | `16,2048` | 6.384 | 3.625 | 0.030 | 0.008 | 0.044 | 0.131 | 0.125 |\n| Cast | `16,2048` | `16,2048` | 4.160 | 1.911 | 0.030 | 0.016 | 0.147 | 0.148 | 0.206 |\n| Cast | `16,512` | `16,512` | 1.632 | 0.851 | 0.030 | 0.036 | 0.420 | 0.342 | 0.168 |\n| Cast | `16,512` | `16,512` | 1.476 | 0.720 | 0.030 | 0.042 | 0.547 | 0.169 | 0.200 |\n| RopeWithSinCosCache | `4,64;65536;65536;512,128` | `64,1024;64,1024` | 27.060 | 22.080 | 1.189 | 0.054 | 0.162 | 0.189 | 0.031 |\n| RopeWithSinCosCache | `3,512;1048576;262144;1024,128` | `512,2048;512,512` | 69.425 | 64.845 | 25.233 | 0.389 | 0.290 | 0.230 | 0.026 |\n| Cast | `512,2048` | `512,2048` | 9.472 | 7.724 | 0.238 | 0.031 | 0.026 | 0.447 | 0.211 |\n| Cast | `512,2048` | `512,2048` | 3.864 | 2.346 | 0.232 | 0.099 | 0.413 | 0.272 | 0.375 |\n| Cast | `512,512` | `512,512` | 9.013 | 7.117 | 0.068 | 0.009 | 0.024 | 0.248 | 0.200 |\n| Cast | `512,512` | `512,512` | 3.060 | 1.532 | 0.068 | 0.044 | 0.573 | 0.162 | 0.200 |\n| RopeWithSinCosCache | `3,1;512;512;128,64` | `1,512;1,512` | 8.892 | 8.378 | 1.423 | 0.170 | 0.413 | 0.211 | 0.029 |\n| Cast | `1,512` | `1,512` | 1.340 | 0.817 | 0.026 | 0.032 | 0.330 | 0.289 | 0.162 |\n| Cast | `1,512` | `1,512` | 1.204 | 0.684 | 0.026 | 0.038 | 0.390 | 0.157 | 0.194 |\n| Cast | `1,512` | `1,512` | 1.332 | 0.828 | 0.026 | 0.031 | 0.318 | 0.313 | 0.160 |\n| Cast | `1,512` | `1,512` | 1.192 | 0.684 | 0.026 | 0.038 | 0.382 | 0.155 | 0.194 |\n| RopeWithSinCosCache | `3,2048;8388608;2097152;4096,128` | `2048,4096;2048,1024` | 224.025 | 218.060 | 102.795 | 0.472 | 0.261 | 0.312 | 0.058 |\n| Cast | `2048,4096` | `2048,4096` | 20.976 | 17.019 | 1.765 | 0.104 | 0.032 | 0.752 | 0.635 |\n| Cast | `2048,4096` | `2048,4096` | 11.008 | 9.196 | 1.760 | 0.191 | 0.136 | 0.397 | 0.833 |\n| Cast | `2048,1024` | `2048,1024` | 5.708 | 4.092 | 0.451 | 0.110 | 0.239 | 0.643 | 0.454 |\n| Cast | `2048,1024` | `2048,1024` | 4.732 | 3.389 | 0.451 | 0.133 | 0.285 | 0.380 | 0.547 |\n| RopeWithSinCosCache | `3,32;32768;4096;512,128` | `32,1024;32,128` | 18.448 | 14.740 | 0.914 | 0.062 | 0.193 | 0.177 | 0.023 |\n| RopeWithSinCosCache | `3,128;131072;131072;1024,64` | `128,1024;128,1024` | 31.208 | 26.535 | 2.162 | 0.082 | 0.160 | 0.213 | 0.028 |\n| Cast | `128,1024` | `128,1024` | 9.128 | 6.260 | 0.045 | 0.007 | 0.116 | 0.154 | 0.126 |\n| Cast | `128,1024` | `128,1024` | 2.952 | 1.392 | 0.045 | 0.033 | 0.621 | 0.141 | 0.170 |\n| Cast | `128,1024` | `128,1024` | 3.020 | 1.454 | 0.045 | 0.031 | 0.547 | 0.254 | 0.147 |\n| Cast | `128,1024` | `128,1024` | 2.780 | 1.267 | 0.045 | 0.036 | 0.620 | 0.150 | 0.170 |\n| RopeWithSinCosCache | `4,256;131072;131072;2048,128` | `256,512;256,512` | 39.980 | 35.444 | 5.454 | 0.154 | 0.209 | 0.319 | 0.013 |\n| Cast | `256,512` | `256,512` | 8.768 | 5.959 | 0.045 | 0.008 | 0.027 | 0.161 | 0.195 |\n| Cast | `256,512` | `256,512` | 2.920 | 1.371 | 0.045 | 0.033 | 0.616 | 0.143 | 0.172 |\n| Cast | `256,512` | `256,512` | 3.124 | 1.485 | 0.045 | 0.031 | 0.567 | 0.242 | 0.140 |\n| Cast | `256,512` | `256,512` | 2.884 | 1.349 | 0.045 | 0.034 | 0.621 | 0.145 | 0.179 |\n| RopeWithSinCosCache | `3,16;12288;12288;256,64` | `16,768;16,768` | 10.388 | 7.775 | 0.783 | 0.101 | 0.354 | 0.240 | 0.034 |\n| Cast | `16,768` | `16,768` | 1.816 | 0.893 | 0.030 | 0.034 | 0.459 | 0.312 | 0.162 |\n| Cast | `16,768` | `16,768` | 1.580 | 0.742 | 0.030 | 0.041 | 0.565 | 0.160 | 0.194 |\n| Cast | `16,768` | `16,768` | 1.708 | 0.878 | 0.030 | 0.035 | 0.424 | 0.300 | 0.164 |\n| Cast | `16,768` | `16,768` | 3.096 | 1.690 | 0.030 | 0.018 | 0.096 | 0.110 | 0.123 |\n\n- **Total Task Duration:** 584.402 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 49.120 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_results_RopeWithSinCosCache_20261202_072953/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "current_version": 6,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version6",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF004",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 48.492998750000005,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v3",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "updated": false
+            },
+            "duration_ms": 0.04849299875,
+            "exec_time_us": 48.492998750000005,
+            "exec_time_us_legacy": 569.9207999999999,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version7",
+              "version": 7
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/rope_with_sin_cos_cache/rope_with_sin_cos_cache",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_20261202_073152.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — rope_with_sin_cos_cache\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 42 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| RopeWithSinCosCache | `3,8;4096;4096;256,128` | `8,512;8,512` | 8.264 | 6.821 | 0.828 | 0.121 | 0.389 | 0.267 | 0.037 |\n| Cast | `8,512` | `8,512` | 1.400 | 0.752 | 0.030 | 0.040 | 0.378 | 0.346 | 0.196 |\n| Cast | `8,512` | `8,512` | 1.228 | 0.605 | 0.030 | 0.050 | 0.467 | 0.192 | 0.244 |\n| Cast | `8,512` | `8,512` | 1.440 | 0.778 | 0.030 | 0.039 | 0.396 | 0.340 | 0.188 |\n| Cast | `8,512` | `8,512` | 1.260 | 0.621 | 0.030 | 0.049 | 0.473 | 0.191 | 0.237 |\n| RopeWithSinCosCache | `3,16;32768;8192;256,64` | `16,2048;16,512` | 11.172 | 9.172 | 1.240 | 0.135 | 0.307 | 0.203 | 0.029 |\n| Cast | `16,2048` | `16,2048` | 5.312 | 2.956 | 0.030 | 0.010 | 0.054 | 0.149 | 0.124 |\n| Cast | `16,2048` | `16,2048` | 3.552 | 1.672 | 0.030 | 0.018 | 0.200 | 0.147 | 0.194 |\n| Cast | `16,512` | `16,512` | 1.572 | 0.824 | 0.030 | 0.037 | 0.436 | 0.317 | 0.174 |\n| Cast | `16,512` | `16,512` | 1.432 | 0.684 | 0.030 | 0.044 | 0.529 | 0.174 | 0.210 |\n| RopeWithSinCosCache | `4,64;65536;65536;512,128` | `64,1024;64,1024` | 28.645 | 23.157 | 1.190 | 0.052 | 0.116 | 0.203 | 0.032 |\n| RopeWithSinCosCache | `3,512;1048576;262144;1024,128` | `512,2048;512,512` | 68.858 | 63.248 | 25.226 | 0.399 | 0.302 | 0.231 | 0.027 |\n| Cast | `512,2048` | `512,2048` | 7.960 | 6.292 | 0.237 | 0.038 | 0.032 | 0.463 | 0.222 |\n| Cast | `512,2048` | `512,2048` | 3.816 | 2.341 | 0.232 | 0.099 | 0.388 | 0.295 | 0.382 |\n| Cast | `512,512` | `512,512` | 7.484 | 5.977 | 0.068 | 0.011 | 0.028 | 0.289 | 0.187 |\n| Cast | `512,512` | `512,512` | 3.008 | 1.535 | 0.068 | 0.044 | 0.564 | 0.170 | 0.202 |\n| RopeWithSinCosCache | `3,1;512;512;128,64` | `1,512;1,512` | 9.000 | 8.457 | 1.422 | 0.168 | 0.407 | 0.217 | 0.031 |\n| Cast | `1,512` | `1,512` | 1.348 | 0.818 | 0.026 | 0.032 | 0.325 | 0.290 | 0.178 |\n| Cast | `1,512` | `1,512` | 1.180 | 0.677 | 0.026 | 0.038 | 0.385 | 0.167 | 0.211 |\n| Cast | `1,512` | `1,512` | 1.320 | 0.803 | 0.026 | 0.032 | 0.324 | 0.300 | 0.174 |\n| Cast | `1,512` | `1,512` | 1.208 | 0.693 | 0.026 | 0.038 | 0.385 | 0.164 | 0.203 |\n| RopeWithSinCosCache | `3,2048;8388608;2097152;4096,128` | `2048,4096;2048,1024` | 219.652 | 212.989 | 102.780 | 0.482 | 0.264 | 0.314 | 0.058 |\n| Cast | `2048,4096` | `2048,4096` | 17.277 | 15.378 | 1.765 | 0.115 | 0.040 | 0.802 | 0.577 |\n| Cast | `2048,4096` | `2048,4096` | 11.000 | 9.176 | 1.760 | 0.192 | 0.137 | 0.396 | 0.834 |\n| Cast | `2048,1024` | `2048,1024` | 5.736 | 4.128 | 0.451 | 0.109 | 0.236 | 0.649 | 0.457 |\n| Cast | `2048,1024` | `2048,1024` | 4.768 | 3.390 | 0.451 | 0.133 | 0.288 | 0.374 | 0.547 |\n| RopeWithSinCosCache | `3,32;32768;4096;512,128` | `32,1024;32,128` | 20.073 | 16.056 | 0.923 | 0.058 | 0.160 | 0.157 | 0.027 |\n| RopeWithSinCosCache | `3,128;131072;131072;1024,64` | `128,1024;128,1024` | 29.845 | 25.705 | 2.159 | 0.084 | 0.162 | 0.219 | 0.021 |\n| Cast | `128,1024` | `128,1024` | 7.260 | 5.110 | 0.045 | 0.009 | 0.033 | 0.171 | 0.232 |\n| Cast | `128,1024` | `128,1024` | 2.984 | 1.397 | 0.045 | 0.032 | 0.634 | 0.137 | 0.163 |\n| Cast | `128,1024` | `128,1024` | 2.988 | 1.434 | 0.045 | 0.032 | 0.544 | 0.252 | 0.152 |\n| Cast | `128,1024` | `128,1024` | 2.868 | 1.308 | 0.045 | 0.035 | 0.632 | 0.134 | 0.176 |\n| RopeWithSinCosCache | `4,256;131072;131072;2048,128` | `256,512;256,512` | 40.265 | 35.324 | 5.447 | 0.154 | 0.222 | 0.313 | 0.015 |\n| Cast | `256,512` | `256,512` | 7.308 | 5.267 | 0.045 | 0.009 | 0.031 | 0.218 | 0.201 |\n| Cast | `256,512` | `256,512` | 2.952 | 1.376 | 0.045 | 0.033 | 0.631 | 0.136 | 0.167 |\n| Cast | `256,512` | `256,512` | 3.196 | 1.547 | 0.045 | 0.029 | 0.574 | 0.245 | 0.132 |\n| Cast | `256,512` | `256,512` | 2.984 | 1.366 | 0.045 | 0.033 | 0.646 | 0.128 | 0.171 |\n| RopeWithSinCosCache | `3,16;12288;12288;256,64` | `16,768;16,768` | 10.524 | 8.031 | 0.788 | 0.098 | 0.346 | 0.229 | 0.033 |\n| Cast | `16,768` | `16,768` | 1.740 | 0.886 | 0.030 | 0.034 | 0.470 | 0.303 | 0.160 |\n| Cast | `16,768` | `16,768` | 1.600 | 0.766 | 0.030 | 0.040 | 0.579 | 0.156 | 0.187 |\n| Cast | `16,768` | `16,768` | 1.716 | 0.875 | 0.030 | 0.035 | 0.426 | 0.304 | 0.164 |\n| Cast | `16,768` | `16,768` | 2.724 | 1.453 | 0.030 | 0.021 | 0.114 | 0.126 | 0.123 |\n\n- **Total Task Duration:** 569.921 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 48.493 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_results_RopeWithSinCosCache_20261202_073152/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "current_version": 7,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version7",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF005",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 48.20500875,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v3",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "updated": false
+            },
+            "duration_ms": 0.04820500875,
+            "exec_time_us": 48.20500875,
+            "exec_time_us_legacy": 570.8106,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version8",
+              "version": 8
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/rope_with_sin_cos_cache/rope_with_sin_cos_cache",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_20261202_073341.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — rope_with_sin_cos_cache\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 42 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| RopeWithSinCosCache | `3,8;4096;4096;256,128` | `8,512;8,512` | 8.124 | 6.780 | 0.821 | 0.121 | 0.399 | 0.272 | 0.037 |\n| Cast | `8,512` | `8,512` | 1.400 | 0.762 | 0.030 | 0.040 | 0.380 | 0.346 | 0.196 |\n| Cast | `8,512` | `8,512` | 1.208 | 0.607 | 0.030 | 0.050 | 0.469 | 0.191 | 0.243 |\n| Cast | `8,512` | `8,512` | 1.404 | 0.773 | 0.030 | 0.039 | 0.369 | 0.362 | 0.191 |\n| Cast | `8,512` | `8,512` | 1.256 | 0.619 | 0.030 | 0.049 | 0.470 | 0.192 | 0.242 |\n| RopeWithSinCosCache | `3,16;32768;8192;256,64` | `16,2048;16,512` | 11.268 | 9.143 | 1.232 | 0.135 | 0.315 | 0.206 | 0.030 |\n| Cast | `16,2048` | `16,2048` | 5.864 | 3.367 | 0.030 | 0.009 | 0.049 | 0.137 | 0.128 |\n| Cast | `16,2048` | `16,2048` | 4.004 | 1.826 | 0.030 | 0.017 | 0.161 | 0.151 | 0.194 |\n| Cast | `16,512` | `16,512` | 1.628 | 0.852 | 0.030 | 0.035 | 0.462 | 0.300 | 0.168 |\n| Cast | `16,512` | `16,512` | 1.448 | 0.682 | 0.030 | 0.045 | 0.530 | 0.174 | 0.208 |\n| RopeWithSinCosCache | `4,64;65536;65536;512,128` | `64,1024;64,1024` | 27.240 | 22.111 | 1.185 | 0.055 | 0.154 | 0.225 | 0.028 |\n| RopeWithSinCosCache | `3,512;1048576;262144;1024,128` | `512,2048;512,512` | 70.097 | 64.916 | 25.231 | 0.389 | 0.308 | 0.234 | 0.026 |\n| Cast | `512,2048` | `512,2048` | 8.788 | 7.076 | 0.237 | 0.034 | 0.028 | 0.453 | 0.208 |\n| Cast | `512,2048` | `512,2048` | 3.832 | 2.338 | 0.232 | 0.100 | 0.392 | 0.288 | 0.381 |\n| Cast | `512,512` | `512,512` | 8.396 | 6.530 | 0.068 | 0.010 | 0.026 | 0.297 | 0.157 |\n| Cast | `512,512` | `512,512` | 3.020 | 1.559 | 0.068 | 0.043 | 0.560 | 0.168 | 0.207 |\n| RopeWithSinCosCache | `3,1;512;512;128,64` | `1,512;1,512` | 8.872 | 8.371 | 1.416 | 0.169 | 0.412 | 0.215 | 0.031 |\n| Cast | `1,512` | `1,512` | 1.380 | 0.860 | 0.026 | 0.030 | 0.364 | 0.279 | 0.162 |\n| Cast | `1,512` | `1,512` | 1.196 | 0.682 | 0.026 | 0.038 | 0.374 | 0.168 | 0.203 |\n| Cast | `1,512` | `1,512` | 1.312 | 0.804 | 0.026 | 0.032 | 0.319 | 0.293 | 0.176 |\n| Cast | `1,512` | `1,512` | 1.232 | 0.729 | 0.026 | 0.036 | 0.413 | 0.161 | 0.195 |\n| RopeWithSinCosCache | `3,2048;8388608;2097152;4096,128` | `2048,4096;2048,1024` | 219.760 | 213.476 | 102.788 | 0.481 | 0.264 | 0.313 | 0.058 |\n| Cast | `2048,4096` | `2048,4096` | 18.144 | 16.037 | 1.765 | 0.110 | 0.034 | 0.783 | 0.547 |\n| Cast | `2048,4096` | `2048,4096` | 10.968 | 9.178 | 1.760 | 0.192 | 0.137 | 0.397 | 0.832 |\n| Cast | `2048,1024` | `2048,1024` | 5.500 | 3.961 | 0.451 | 0.114 | 0.224 | 0.653 | 0.466 |\n| Cast | `2048,1024` | `2048,1024` | 4.648 | 3.226 | 0.451 | 0.140 | 0.275 | 0.368 | 0.570 |\n| RopeWithSinCosCache | `3,32;32768;4096;512,128` | `32,1024;32,128` | 17.904 | 14.259 | 0.917 | 0.064 | 0.180 | 0.171 | 0.025 |\n| RopeWithSinCosCache | `3,128;131072;131072;1024,64` | `128,1024;128,1024` | 29.080 | 24.291 | 2.158 | 0.089 | 0.156 | 0.220 | 0.023 |\n| Cast | `128,1024` | `128,1024` | 8.428 | 6.252 | 0.045 | 0.008 | 0.116 | 0.148 | 0.196 |\n| Cast | `128,1024` | `128,1024` | 2.888 | 1.331 | 0.045 | 0.034 | 0.621 | 0.139 | 0.171 |\n| Cast | `128,1024` | `128,1024` | 3.096 | 1.483 | 0.045 | 0.031 | 0.558 | 0.252 | 0.139 |\n| Cast | `128,1024` | `128,1024` | 2.836 | 1.346 | 0.045 | 0.034 | 0.612 | 0.158 | 0.175 |\n| RopeWithSinCosCache | `4,256;131072;131072;2048,128` | `256,512;256,512` | 38.789 | 34.226 | 5.446 | 0.159 | 0.223 | 0.312 | 0.012 |\n| Cast | `256,512` | `256,512` | 8.060 | 5.965 | 0.045 | 0.008 | 0.027 | 0.214 | 0.202 |\n| Cast | `256,512` | `256,512` | 3.004 | 1.398 | 0.045 | 0.033 | 0.632 | 0.136 | 0.165 |\n| Cast | `256,512` | `256,512` | 3.156 | 1.489 | 0.045 | 0.031 | 0.562 | 0.242 | 0.146 |\n| Cast | `256,512` | `256,512` | 2.888 | 1.367 | 0.045 | 0.033 | 0.614 | 0.148 | 0.183 |\n| RopeWithSinCosCache | `3,16;12288;12288;256,64` | `16,768;16,768` | 10.568 | 7.954 | 0.783 | 0.099 | 0.354 | 0.234 | 0.034 |\n| Cast | `16,768` | `16,768` | 1.780 | 0.893 | 0.030 | 0.034 | 0.469 | 0.305 | 0.160 |\n| Cast | `16,768` | `16,768` | 1.604 | 0.745 | 0.030 | 0.041 | 0.571 | 0.159 | 0.190 |\n| Cast | `16,768` | `16,768` | 1.752 | 0.882 | 0.030 | 0.034 | 0.434 | 0.296 | 0.161 |\n| Cast | `16,768` | `16,768` | 2.984 | 1.585 | 0.030 | 0.019 | 0.104 | 0.117 | 0.118 |\n\n- **Total Task Duration:** 570.811 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 48.205 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/rope_with_sin_cos_cache/profiling_results_RopeWithSinCosCache_20261202_073341/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 47.98704499999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version3",
+              "best_version": 3,
+              "current_version": 8,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/rope_with_sin_cos_cache_version8",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/rope_with_sin_cos_cache-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      }
+    ],
+    "version": "v3"
+  },
+  "llm_rounds": 155,
+  "elapsed_seconds": 10229.394
+}

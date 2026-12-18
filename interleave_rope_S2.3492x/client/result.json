@@ -1,0 +1,383 @@
+{
+  "schema_version": "klens-client-result-v1",
+  "success": true,
+  "op_name": "interleave_rope",
+  "termination_reason": "completed",
+  "summary": "Optimized interleave_rope from 37.032us to 15.764us (2.35x speedup), all 10 golden cases PASS.\n\nKey change (op_host/interleave_rope_tiling.cpp, DoOpTiling + GetTilingKey): size-aware core capping. The original tiling launched up to coreNum(48) cores for every shape, so tiny shapes (e.g. 32,1,1,64 = 2048 elems) had 48 cores each doing trivial work -> launch/scheduling overhead dominated (13.1us, SLOWER than 32,1,32,64 at 10.9us). Fix: for cosS==1 (B11D path) cap effCoreNum = totalElements/4096 (min 1); for tiny shapes (totalElements<8192) use max parallelism (batchsPerBlock=1, numBlocks=B) to hide latency. For cosS==S (SplitS path) keep all cores (bandwidth-bound). GetTilingKey must match: cosS==1 -> B11D_TILINGKEY(2000), else BN1D_TILINGKEY(4000=SplitS kernel); mismatch caused 'BinaryGetFunctionByEntry failed, funcEntry=0'.\n\nSecondary: SplitS ubFactor 32->64 (halve loop iters, UB 196KB<256KB); B11D chunkSize min(NS,32)->min(NS,64) (fewer GatherMask/DataCopy round-trips). chunkSize=NS broke correctness (inf/nan on 32,1,128,64) -> UB/kernel limit, so capped at 64.\n\nResult: B11D cases dropped ~5-6x (32,1,64,64: 35.4->6.1; 32,1,128,64: 40.3->6.9; 32,1,1,64: 13.1->5.1). The 2 Cast ops per case are fixed harness overhead (present in baseline too). Remaining SplitS cases (64,1,1024,64=45.3us, 32,1,512,64=23.6us) are HBM-bandwidth-bound (MTE2~0.62, near peak) and dominate the remaining sum; further gains need a deep RoPE workspace/pipeline rewrite (risky). Best=v7 (15.764us).",
+  "candidate_evaluations": 11,
+  "candidate_solutions_target": 80,
+  "baseline": {
+    "duration_us": 37.03239000000001,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 15.764069999999998,
+    "version": "v7",
+    "status": "passed"
+  },
+  "speedup": 2.3491642703946387,
+  "final_verification": {
+    "requested": 5,
+    "valid": true,
+    "evaluations": [
+      {
+        "evaluation_id": "RF001",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 15.70271,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "updated": true
+            },
+            "duration_ms": 0.015702709999999998,
+            "exec_time_us": 15.70271,
+            "exec_time_us_legacy": 191.1878,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "version": 8
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/interleave_rope/interleave_rope",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_20261130_195202.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — interleave_rope\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| InterleaveRope | `32,1,32,64;32,1,1,64;32,1,1,64` | `32,1,32,64` | 4.764 | 3.325 | 1.014 | 0.305 | 0.539 | 0.308 | 0.086 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 3.100 | 1.443 | 0.033 | 0.023 | 0.597 | 0.231 | 0.129 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 2.836 | 1.260 | 0.033 | 0.027 | 0.660 | 0.132 | 0.158 |\n| InterleaveRope | `32,1,64,64;32,1,1,64;32,1,1,64` | `32,1,64,64` | 5.980 | 4.040 | 0.816 | 0.202 | 0.426 | 0.435 | 0.043 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 3.112 | 1.539 | 0.045 | 0.029 | 0.549 | 0.245 | 0.158 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 2.920 | 1.352 | 0.045 | 0.034 | 0.625 | 0.146 | 0.173 |\n| InterleaveRope | `32,1,128,64;32,1,1,64;32,1,1,64` | `32,1,128,64` | 6.796 | 4.947 | 1.585 | 0.321 | 0.363 | 0.464 | 0.066 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 3.264 | 1.696 | 0.068 | 0.040 | 0.503 | 0.270 | 0.170 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 3.072 | 1.601 | 0.068 | 0.043 | 0.552 | 0.178 | 0.210 |\n| InterleaveRope | `64,1,32,64;64,1,1,64;64,1,1,64` | `64,1,32,64` | 6.520 | 4.677 | 1.039 | 0.223 | 0.421 | 0.466 | 0.069 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 3.088 | 1.507 | 0.045 | 0.030 | 0.550 | 0.247 | 0.153 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 2.860 | 1.350 | 0.045 | 0.034 | 0.614 | 0.144 | 0.186 |\n| InterleaveRope | `64,1,64,64;64,1,1,64;64,1,1,64` | `64,1,64,64` | 7.180 | 5.298 | 1.657 | 0.314 | 0.364 | 0.414 | 0.059 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 3.252 | 1.679 | 0.068 | 0.041 | 0.506 | 0.263 | 0.173 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 2.908 | 1.480 | 0.068 | 0.046 | 0.540 | 0.177 | 0.217 |\n| InterleaveRope | `128,1,32,64;128,1,1,64;128,1,1,64` | `128,1,32,64` | 8.288 | 6.199 | 1.499 | 0.243 | 0.369 | 0.494 | 0.092 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 3.192 | 1.674 | 0.068 | 0.041 | 0.493 | 0.270 | 0.178 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 2.968 | 1.510 | 0.068 | 0.046 | 0.550 | 0.175 | 0.210 |\n| InterleaveRope | `32,1,512,64;32,1,512,64;32,1,512,64` | `32,1,512,64` | 23.396 | 20.887 | 6.424 | 0.308 | 0.423 | 0.619 | 0.241 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 4.100 | 2.595 | 0.232 | 0.089 | 0.319 | 0.466 | 0.338 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 3.712 | 2.318 | 0.232 | 0.101 | 0.367 | 0.304 | 0.397 |\n| InterleaveRope | `128,1,64,64;128,1,1,64;128,1,1,64` | `128,1,64,64` | 9.525 | 7.332 | 2.457 | 0.337 | 0.321 | 0.436 | 0.081 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.448 | 1.896 | 0.114 | 0.060 | 0.429 | 0.286 | 0.208 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.160 | 1.751 | 0.114 | 0.066 | 0.447 | 0.209 | 0.261 |\n| InterleaveRope | `64,1,1024,64;64,1,1024,64;64,1,1024,64` | `64,1,1024,64` | 45.421 | 42.218 | 18.754 | 0.444 | 0.381 | 0.626 | 0.209 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 8.128 | 6.603 | 0.890 | 0.135 | 0.153 | 0.787 | 0.612 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 6.748 | 5.213 | 0.890 | 0.171 | 0.194 | 0.408 | 0.723 |\n| InterleaveRope | `32,1,1,64;32,1,1,64;32,1,1,64` | `32,1,1,64` | 4.996 | 3.099 | 0.174 | 0.057 | 0.573 | 0.459 | 0.038 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.304 | 0.751 | 0.030 | 0.040 | 0.378 | 0.354 | 0.189 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.148 | 0.588 | 0.030 | 0.051 | 0.459 | 0.195 | 0.245 |\n\n- **Total Task Duration:** 191.188 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 15.703 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_results_InterleaveRope_20261130_195202/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "current_version": 8,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_exec_time_us": null,
+            "best_version": null,
+            "deleted_count": 0,
+            "deleted_files": [],
+            "failed_count": 0,
+            "failed_files": [],
+            "message": "restored 12 file(s), deleted 0 stale file(s) from interleave_rope_version7",
+            "op_name": "interleave_rope",
+            "requested_version": "v7",
+            "restored_count": 12,
+            "restored_files": [
+              {
+                "bytes_written": 3498,
+                "changed": false,
+                "file_path": "op_host/interleave_rope_def.cpp"
+              },
+              {
+                "bytes_written": 2030,
+                "changed": false,
+                "file_path": "op_host/interleave_rope_infershape.cpp"
+              },
+              {
+                "bytes_written": 16623,
+                "changed": false,
+                "file_path": "op_host/interleave_rope_tiling.cpp"
+              },
+              {
+                "bytes_written": 3788,
+                "changed": false,
+                "file_path": "op_host/interleave_rope_tiling.h"
+              },
+              {
+                "bytes_written": 2061,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_interleave_rope.cpp"
+              },
+              {
+                "bytes_written": 2695,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_interleave_rope.h"
+              },
+              {
+                "bytes_written": 3073,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_rotary_position_embedding.h"
+              },
+              {
+                "bytes_written": 1960,
+                "changed": false,
+                "file_path": "op_kernel/interleave_rope.cpp"
+              },
+              {
+                "bytes_written": 8819,
+                "changed": false,
+                "file_path": "op_kernel/interleave_rope_b11d.h"
+              },
+              {
+                "bytes_written": 9357,
+                "changed": false,
+                "file_path": "op_kernel/interleave_rope_b1sd.h"
+              },
+              {
+                "bytes_written": 8537,
+                "changed": false,
+                "file_path": "op_kernel/interleave_rope_fixed_bnsd_b11d.h"
+              },
+              {
+                "bytes_written": 12570,
+                "changed": false,
+                "file_path": "op_kernel/interleave_rope_split_s.h"
+              }
+            ],
+            "restored_version": "interleave_rope_version7",
+            "success": true,
+            "version_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version7",
+            "version_info": {
+              "best_exec_time_us": 15.764069999999998,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version7",
+              "best_version": 7,
+              "current_version": 7,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version7",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            },
+            "workspace_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/interleave_rope/interleave_rope"
+          },
+          "tool_name": "restore_op_version"
+        }
+      },
+      {
+        "evaluation_id": "RF002",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 15.708380000000002,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.01570838,
+            "exec_time_us": 15.708380000000002,
+            "exec_time_us_legacy": 191.33239999999998,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version9",
+              "version": 9
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/interleave_rope/interleave_rope",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_20261130_195344.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — interleave_rope\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| InterleaveRope | `32,1,32,64;32,1,1,64;32,1,1,64` | `32,1,32,64` | 4.712 | 3.305 | 1.014 | 0.307 | 0.556 | 0.290 | 0.087 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 2.992 | 1.416 | 0.033 | 0.024 | 0.594 | 0.223 | 0.140 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 2.828 | 1.256 | 0.033 | 0.027 | 0.660 | 0.135 | 0.155 |\n| InterleaveRope | `32,1,64,64;32,1,1,64;32,1,1,64` | `32,1,64,64` | 5.940 | 4.044 | 0.816 | 0.203 | 0.415 | 0.433 | 0.044 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 3.180 | 1.576 | 0.045 | 0.029 | 0.547 | 0.248 | 0.158 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 3.012 | 1.409 | 0.045 | 0.033 | 0.645 | 0.141 | 0.161 |\n| InterleaveRope | `32,1,128,64;32,1,1,64;32,1,1,64` | `32,1,128,64` | 6.880 | 4.847 | 1.585 | 0.327 | 0.429 | 0.392 | 0.066 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 3.308 | 1.735 | 0.068 | 0.039 | 0.502 | 0.267 | 0.175 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 3.108 | 1.609 | 0.068 | 0.042 | 0.559 | 0.172 | 0.208 |\n| InterleaveRope | `64,1,32,64;64,1,1,64;64,1,1,64` | `64,1,32,64` | 6.648 | 4.705 | 1.040 | 0.222 | 0.427 | 0.456 | 0.072 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 3.132 | 1.493 | 0.045 | 0.030 | 0.553 | 0.250 | 0.146 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 2.868 | 1.317 | 0.045 | 0.034 | 0.626 | 0.142 | 0.175 |\n| InterleaveRope | `64,1,64,64;64,1,1,64;64,1,1,64` | `64,1,64,64` | 7.229 | 5.200 | 1.657 | 0.320 | 0.420 | 0.352 | 0.061 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 3.324 | 1.694 | 0.068 | 0.040 | 0.523 | 0.255 | 0.165 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 2.908 | 1.474 | 0.068 | 0.046 | 0.539 | 0.177 | 0.218 |\n| InterleaveRope | `128,1,32,64;128,1,1,64;128,1,1,64` | `128,1,32,64` | 8.204 | 6.101 | 1.499 | 0.246 | 0.400 | 0.483 | 0.085 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 3.308 | 1.661 | 0.068 | 0.041 | 0.525 | 0.252 | 0.163 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 3.008 | 1.493 | 0.068 | 0.046 | 0.571 | 0.161 | 0.202 |\n| InterleaveRope | `32,1,512,64;32,1,512,64;32,1,512,64` | `32,1,512,64` | 23.337 | 20.881 | 6.424 | 0.308 | 0.417 | 0.619 | 0.239 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 4.048 | 2.599 | 0.232 | 0.089 | 0.321 | 0.469 | 0.332 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 3.724 | 2.313 | 0.232 | 0.101 | 0.369 | 0.301 | 0.396 |\n| InterleaveRope | `128,1,64,64;128,1,1,64;128,1,1,64` | `128,1,64,64` | 9.484 | 7.389 | 2.457 | 0.334 | 0.323 | 0.443 | 0.078 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.404 | 1.892 | 0.114 | 0.060 | 0.410 | 0.303 | 0.210 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.164 | 1.761 | 0.114 | 0.065 | 0.446 | 0.204 | 0.268 |\n| InterleaveRope | `64,1,1024,64;64,1,1024,64;64,1,1024,64` | `64,1,1024,64` | 45.525 | 42.110 | 18.754 | 0.445 | 0.380 | 0.626 | 0.211 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 8.124 | 6.613 | 0.890 | 0.135 | 0.152 | 0.787 | 0.613 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 6.616 | 5.151 | 0.890 | 0.173 | 0.191 | 0.407 | 0.728 |\n| InterleaveRope | `32,1,1,64;32,1,1,64;32,1,1,64` | `32,1,1,64` | 4.876 | 3.039 | 0.174 | 0.058 | 0.527 | 0.497 | 0.048 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.296 | 0.756 | 0.030 | 0.040 | 0.352 | 0.378 | 0.192 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.144 | 0.586 | 0.030 | 0.052 | 0.448 | 0.204 | 0.249 |\n\n- **Total Task Duration:** 191.332 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 15.708 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_results_InterleaveRope_20261130_195344/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "current_version": 9,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version9",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF003",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 15.730729999999998,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.01573073,
+            "exec_time_us": 15.730729999999998,
+            "exec_time_us_legacy": 191.7242,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version10",
+              "version": 10
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/interleave_rope/interleave_rope",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_20261130_195530.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — interleave_rope\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| InterleaveRope | `32,1,32,64;32,1,1,64;32,1,1,64` | `32,1,32,64` | 4.800 | 3.335 | 1.014 | 0.304 | 0.535 | 0.315 | 0.086 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 3.012 | 1.402 | 0.033 | 0.024 | 0.599 | 0.225 | 0.131 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 2.836 | 1.262 | 0.033 | 0.027 | 0.664 | 0.124 | 0.162 |\n| InterleaveRope | `32,1,64,64;32,1,1,64;32,1,1,64` | `32,1,64,64` | 5.960 | 4.047 | 0.816 | 0.202 | 0.409 | 0.444 | 0.041 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 3.108 | 1.532 | 0.045 | 0.030 | 0.563 | 0.245 | 0.144 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 2.928 | 1.374 | 0.045 | 0.033 | 0.627 | 0.143 | 0.175 |\n| InterleaveRope | `32,1,128,64;32,1,1,64;32,1,1,64` | `32,1,128,64` | 6.804 | 5.015 | 1.584 | 0.317 | 0.382 | 0.460 | 0.067 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 3.244 | 1.733 | 0.068 | 0.039 | 0.501 | 0.264 | 0.178 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 3.076 | 1.624 | 0.068 | 0.042 | 0.548 | 0.172 | 0.219 |\n| InterleaveRope | `64,1,32,64;64,1,1,64;64,1,1,64` | `64,1,32,64` | 6.648 | 4.705 | 1.039 | 0.222 | 0.422 | 0.460 | 0.067 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 3.104 | 1.505 | 0.045 | 0.030 | 0.549 | 0.250 | 0.151 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 2.880 | 1.339 | 0.045 | 0.034 | 0.625 | 0.142 | 0.178 |\n| InterleaveRope | `64,1,64,64;64,1,1,64;64,1,1,64` | `64,1,64,64` | 7.148 | 5.282 | 1.657 | 0.315 | 0.368 | 0.414 | 0.062 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 3.252 | 1.710 | 0.068 | 0.040 | 0.495 | 0.270 | 0.177 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 2.908 | 1.466 | 0.068 | 0.046 | 0.543 | 0.178 | 0.213 |\n| InterleaveRope | `128,1,32,64;128,1,1,64;128,1,1,64` | `128,1,32,64` | 8.160 | 6.084 | 1.499 | 0.247 | 0.400 | 0.467 | 0.090 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 3.204 | 1.660 | 0.068 | 0.041 | 0.496 | 0.268 | 0.177 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 2.984 | 1.493 | 0.068 | 0.046 | 0.565 | 0.165 | 0.205 |\n| InterleaveRope | `32,1,512,64;32,1,512,64;32,1,512,64` | `32,1,512,64` | 23.829 | 21.043 | 6.424 | 0.306 | 0.415 | 0.621 | 0.241 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 4.084 | 2.604 | 0.232 | 0.089 | 0.321 | 0.469 | 0.333 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 3.724 | 2.318 | 0.232 | 0.100 | 0.368 | 0.305 | 0.398 |\n| InterleaveRope | `128,1,64,64;128,1,1,64;128,1,1,64` | `128,1,64,64` | 9.476 | 7.193 | 2.457 | 0.342 | 0.363 | 0.410 | 0.072 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.380 | 1.896 | 0.114 | 0.060 | 0.412 | 0.298 | 0.213 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.161 | 1.755 | 0.114 | 0.065 | 0.449 | 0.208 | 0.262 |\n| InterleaveRope | `64,1,1024,64;64,1,1024,64;64,1,1024,64` | `64,1,1024,64` | 45.137 | 41.784 | 18.754 | 0.449 | 0.387 | 0.618 | 0.211 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 8.936 | 6.644 | 0.890 | 0.134 | 0.159 | 0.767 | 0.628 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 6.592 | 5.183 | 0.890 | 0.172 | 0.190 | 0.411 | 0.727 |\n| InterleaveRope | `32,1,1,64;32,1,1,64;32,1,1,64` | `32,1,1,64` | 4.928 | 3.070 | 0.174 | 0.057 | 0.545 | 0.500 | 0.039 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.284 | 0.731 | 0.030 | 0.042 | 0.362 | 0.366 | 0.192 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.136 | 0.585 | 0.030 | 0.052 | 0.465 | 0.191 | 0.243 |\n\n- **Total Task Duration:** 191.724 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 15.731 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_results_InterleaveRope_20261130_195530/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "current_version": 10,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version10",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF004",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 15.723530000000004,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.015723530000000003,
+            "exec_time_us": 15.723530000000004,
+            "exec_time_us_legacy": 191.4842,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version11",
+              "version": 11
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/interleave_rope/interleave_rope",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_20261130_195737.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — interleave_rope\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| InterleaveRope | `32,1,32,64;32,1,1,64;32,1,1,64` | `32,1,32,64` | 4.776 | 3.323 | 1.014 | 0.305 | 0.537 | 0.311 | 0.086 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 3.036 | 1.406 | 0.033 | 0.024 | 0.597 | 0.227 | 0.132 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 2.824 | 1.264 | 0.033 | 0.027 | 0.658 | 0.130 | 0.162 |\n| InterleaveRope | `32,1,64,64;32,1,1,64;32,1,1,64` | `32,1,64,64` | 6.020 | 4.007 | 0.816 | 0.205 | 0.469 | 0.390 | 0.047 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 3.176 | 1.555 | 0.045 | 0.029 | 0.555 | 0.240 | 0.158 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 2.924 | 1.396 | 0.045 | 0.033 | 0.617 | 0.153 | 0.177 |\n| InterleaveRope | `32,1,128,64;32,1,1,64;32,1,1,64` | `32,1,128,64` | 6.824 | 4.993 | 1.585 | 0.318 | 0.365 | 0.463 | 0.068 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 3.356 | 1.740 | 0.068 | 0.039 | 0.528 | 0.251 | 0.165 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 3.096 | 1.616 | 0.068 | 0.042 | 0.555 | 0.181 | 0.203 |\n| InterleaveRope | `64,1,32,64;64,1,1,64;64,1,1,64` | `64,1,32,64` | 6.648 | 4.749 | 1.040 | 0.220 | 0.421 | 0.470 | 0.074 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 3.080 | 1.494 | 0.045 | 0.030 | 0.551 | 0.252 | 0.147 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 2.848 | 1.341 | 0.045 | 0.034 | 0.617 | 0.147 | 0.179 |\n| InterleaveRope | `64,1,64,64;64,1,1,64;64,1,1,64` | `64,1,64,64` | 7.092 | 5.269 | 1.657 | 0.316 | 0.367 | 0.410 | 0.062 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 3.224 | 1.707 | 0.068 | 0.040 | 0.496 | 0.271 | 0.175 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 2.992 | 1.459 | 0.068 | 0.047 | 0.576 | 0.160 | 0.197 |\n| InterleaveRope | `128,1,32,64;128,1,1,64;128,1,1,64` | `128,1,32,64` | 8.280 | 6.176 | 1.499 | 0.243 | 0.365 | 0.501 | 0.087 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 3.184 | 1.680 | 0.068 | 0.040 | 0.492 | 0.273 | 0.177 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 2.940 | 1.471 | 0.068 | 0.046 | 0.561 | 0.166 | 0.206 |\n| InterleaveRope | `32,1,512,64;32,1,512,64;32,1,512,64` | `32,1,512,64` | 23.636 | 20.976 | 6.424 | 0.306 | 0.422 | 0.620 | 0.237 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 4.044 | 2.554 | 0.232 | 0.091 | 0.330 | 0.460 | 0.336 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 3.740 | 2.316 | 0.232 | 0.100 | 0.368 | 0.303 | 0.392 |\n| InterleaveRope | `128,1,64,64;128,1,1,64;128,1,1,64` | `128,1,64,64` | 9.440 | 7.317 | 2.457 | 0.337 | 0.323 | 0.434 | 0.079 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.388 | 1.904 | 0.114 | 0.060 | 0.408 | 0.304 | 0.212 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.192 | 1.756 | 0.114 | 0.065 | 0.450 | 0.201 | 0.268 |\n| InterleaveRope | `64,1,1024,64;64,1,1024,64;64,1,1024,64` | `64,1,1024,64` | 45.345 | 42.071 | 18.754 | 0.446 | 0.381 | 0.626 | 0.209 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 8.348 | 6.738 | 0.890 | 0.132 | 0.148 | 0.795 | 0.566 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 6.620 | 5.170 | 0.890 | 0.172 | 0.191 | 0.405 | 0.729 |\n| InterleaveRope | `32,1,1,64;32,1,1,64;32,1,1,64` | `32,1,1,64` | 4.924 | 3.032 | 0.174 | 0.057 | 0.536 | 0.487 | 0.051 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.344 | 0.782 | 0.030 | 0.039 | 0.389 | 0.347 | 0.186 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.140 | 0.585 | 0.030 | 0.052 | 0.454 | 0.201 | 0.244 |\n\n- **Total Task Duration:** 191.484 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 15.724 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_results_InterleaveRope_20261130_195737/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "current_version": 11,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version11",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF005",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 15.86314,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.01586314,
+            "exec_time_us": 15.86314,
+            "exec_time_us_legacy": 193.17899999999995,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version12",
+              "version": 12
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/interleave_rope/interleave_rope",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_20261130_195925.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — interleave_rope\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| InterleaveRope | `32,1,32,64;32,1,1,64;32,1,1,64` | `32,1,32,64` | 4.640 | 3.278 | 1.014 | 0.310 | 0.532 | 0.317 | 0.087 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 3.016 | 1.410 | 0.033 | 0.024 | 0.604 | 0.226 | 0.125 |\n| Cast | `32,1,32,64` | `32,1,32,64` | 2.856 | 1.277 | 0.033 | 0.026 | 0.663 | 0.127 | 0.161 |\n| InterleaveRope | `32,1,64,64;32,1,1,64;32,1,1,64` | `32,1,64,64` | 6.004 | 4.108 | 0.816 | 0.199 | 0.399 | 0.454 | 0.043 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 3.068 | 1.460 | 0.045 | 0.031 | 0.555 | 0.252 | 0.142 |\n| Cast | `32,1,64,64` | `32,1,64,64` | 2.824 | 1.306 | 0.045 | 0.035 | 0.619 | 0.147 | 0.176 |\n| InterleaveRope | `32,1,128,64;32,1,1,64;32,1,1,64` | `32,1,128,64` | 6.724 | 4.849 | 1.585 | 0.327 | 0.370 | 0.455 | 0.067 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 3.216 | 1.662 | 0.068 | 0.041 | 0.500 | 0.263 | 0.179 |\n| Cast | `32,1,128,64` | `32,1,128,64` | 2.880 | 1.481 | 0.068 | 0.046 | 0.537 | 0.176 | 0.221 |\n| InterleaveRope | `64,1,32,64;64,1,1,64;64,1,1,64` | `64,1,32,64` | 6.384 | 4.353 | 1.040 | 0.241 | 0.513 | 0.367 | 0.071 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 3.072 | 1.505 | 0.045 | 0.030 | 0.556 | 0.253 | 0.141 |\n| Cast | `64,1,32,64` | `64,1,32,64` | 2.900 | 1.353 | 0.045 | 0.034 | 0.628 | 0.143 | 0.173 |\n| InterleaveRope | `64,1,64,64;64,1,1,64;64,1,1,64` | `64,1,64,64` | 7.236 | 5.220 | 1.657 | 0.319 | 0.398 | 0.378 | 0.063 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 3.200 | 1.689 | 0.068 | 0.041 | 0.497 | 0.269 | 0.176 |\n| Cast | `64,1,64,64` | `64,1,64,64` | 3.088 | 1.600 | 0.068 | 0.043 | 0.559 | 0.173 | 0.207 |\n| InterleaveRope | `128,1,32,64;128,1,1,64;128,1,1,64` | `128,1,32,64` | 8.748 | 6.579 | 1.500 | 0.228 | 0.367 | 0.506 | 0.088 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 3.252 | 1.687 | 0.068 | 0.040 | 0.509 | 0.269 | 0.164 |\n| Cast | `128,1,32,64` | `128,1,32,64` | 3.024 | 1.536 | 0.068 | 0.044 | 0.563 | 0.167 | 0.207 |\n| InterleaveRope | `32,1,512,64;32,1,512,64;32,1,512,64` | `32,1,512,64` | 23.901 | 21.363 | 6.424 | 0.301 | 0.411 | 0.624 | 0.236 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 4.252 | 2.721 | 0.232 | 0.085 | 0.332 | 0.464 | 0.325 |\n| Cast | `32,1,512,64` | `32,1,512,64` | 3.836 | 2.356 | 0.232 | 0.098 | 0.389 | 0.286 | 0.385 |\n| InterleaveRope | `128,1,64,64;128,1,1,64;128,1,1,64` | `128,1,64,64` | 9.644 | 7.523 | 2.457 | 0.327 | 0.312 | 0.450 | 0.079 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.612 | 2.101 | 0.114 | 0.054 | 0.428 | 0.301 | 0.202 |\n| Cast | `128,1,64,64` | `128,1,64,64` | 3.432 | 1.950 | 0.114 | 0.059 | 0.478 | 0.205 | 0.244 |\n| InterleaveRope | `64,1,1024,64;64,1,1024,64;64,1,1024,64` | `64,1,1024,64` | 45.565 | 42.235 | 18.754 | 0.444 | 0.381 | 0.626 | 0.209 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 8.449 | 6.748 | 0.890 | 0.132 | 0.164 | 0.778 | 0.580 |\n| Cast | `64,1,1024,64` | `64,1,1024,64` | 6.685 | 5.277 | 0.890 | 0.169 | 0.199 | 0.406 | 0.715 |\n| InterleaveRope | `32,1,1,64;32,1,1,64;32,1,1,64` | `32,1,1,64` | 5.236 | 3.259 | 0.173 | 0.054 | 0.512 | 0.521 | 0.036 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.284 | 0.721 | 0.030 | 0.042 | 0.358 | 0.367 | 0.194 |\n| Cast | `32,1,1,64` | `32,1,1,64` | 1.148 | 0.601 | 0.030 | 0.051 | 0.475 | 0.189 | 0.238 |\n\n- **Total Task Duration:** 193.179 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 15.863 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/interleave_rope/profiling_results_InterleaveRope_20261130_195925/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 15.70271,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version8",
+              "best_version": 8,
+              "current_version": 12,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/interleave_rope_version12",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/interleave_rope-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      }
+    ],
+    "version": "v7"
+  },
+  "llm_rounds": 143,
+  "elapsed_seconds": 7997.03
+}

@@ -1,0 +1,44 @@
+{
+  "op_name": "sparse_flash_attention",
+  "llm_provider": "vllm",
+  "model_url": "http://127.0.0.1:8080/v1/chat/completions",
+  "model_name": "Seshat-kernel-suite-v1",
+  "tool_api": "http://127.0.0.1:52147/api/",
+  "candidate_evaluations_max": 80,
+  "candidate_solutions_target": 80,
+  "final_reprofile_count": 5,
+  "profiling_protocol": {
+    "total_runs": 8,
+    "warmup_runs": 3,
+    "statistic": "mean"
+  },
+  "backend_timeout_seconds": 21600,
+  "protocol_correction_max": 2,
+  "context_window_tokens": 262144,
+  "editable_paths": [
+    "op_host/CMakeLists.txt",
+    "op_host/op_api/aclnn_sparse_flash_attention.cpp",
+    "op_host/op_api/aclnn_sparse_flash_attention.h",
+    "op_host/op_api/aclnn_sparse_flash_attention_v2.cpp",
+    "op_host/op_api/aclnn_sparse_flash_attention_v2.h",
+    "op_host/sparse_flash_attention_def.cpp",
+    "op_host/sparse_flash_attention_infershape.cpp",
+    "op_host/sparse_flash_attention_tiling.cpp",
+    "op_host/sparse_flash_attention_tiling.h",
+    "op_kernel/arch22/sparse_flash_attention_kernel_mla.h",
+    "op_kernel/arch22/sparse_flash_attention_service_cube_mla.h",
+    "op_kernel/arch22/sparse_flash_attention_service_vector_mla.h",
+    "op_kernel/arch35/common/util_regbase.h",
+    "op_kernel/arch35/sparse_flash_attention_common_arch35.h",
+    "op_kernel/arch35/sparse_flash_attention_kernel_mla.h",
+    "op_kernel/arch35/sparse_flash_attention_kvcache.h",
+    "op_kernel/arch35/sparse_flash_attention_service_cube_mla.h",
+    "op_kernel/arch35/sparse_flash_attention_service_vector_mla.h",
+    "op_kernel/sparse_flash_attention.cpp",
+    "op_kernel/sparse_flash_attention_common.h",
+    "op_kernel/sparse_flash_attention_template_tiling_key.h"
+  ],
+  "test_paths": [
+    "op_speed_test/sparse_flash_attention_test.py"
+  ]
+}

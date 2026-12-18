@@ -1,0 +1,18 @@
+{
+  "op": "rms_norm",
+  "speedup": 1.575991753471679,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261129-211825",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 17.979602857142858,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 11.408437142857142,
+    "version": "v5",
+    "status": "passed"
+  },
+  "candidate_evaluations": 12,
+  "summary": "Optimized rms_norm NORMAL kernel from 17.98µs to 11.41µs (36.5% improvement, best=v5). Key changes in op_kernel/rms_norm.cpp: (1) compute y directly into the output buffer to avoid local-to-local DataCopy; (2) fixed dtype detection to std::is_same<T,float> (bfloat16_t is redefined as int16_t on AICore 200) and used if constexpr for dtype branches; (3) tile-batched MTE2 load/MTE3 store (tileRows sized to ~112KB UB) with double-buffered prefetch overlap, amortizing per-row MTE latency — the main win. Tried a 2D-reduce (ReduceSumMultiN) variant but it was worse (padding waste for numCol<64 + large tmpBuf), so reverted. Remaining slow cases (16384x64, 8192x32) are per-row-latency x rows/core bound, limited by the tiling's core allocation. All 10 golden-compare cases pass; profiling protocol {total_runs:8, warmup_runs:3, statistic:mean}."
+}

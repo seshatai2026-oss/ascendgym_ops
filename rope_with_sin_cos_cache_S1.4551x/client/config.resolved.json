@@ -1,0 +1,52 @@
+{
+  "op_name": "rope_with_sin_cos_cache",
+  "llm_provider": "vllm",
+  "model_url": "http://8.6.97.23:8080/v1/chat/completions",
+  "model_name": "Seshat-kernel-suite-v1",
+  "tool_api": "http://127.0.0.1:59971/api/",
+  "candidate_evaluations_max": 80,
+  "candidate_solutions_target": 80,
+  "final_reprofile_count": 5,
+  "profiling_protocol": {
+    "total_runs": 8,
+    "warmup_runs": 3,
+    "statistic": "mean"
+  },
+  "backend_timeout_seconds": 21600,
+  "protocol_correction_max": 2,
+  "context_window_tokens": 262144,
+  "editable_paths": [
+    "op_host/CMakeLists.txt",
+    "op_host/config/ascend910_93/rope_with_sin_cos_cache_binary.json",
+    "op_host/config/ascend910_93/rope_with_sin_cos_cache_simplified_key.ini",
+    "op_host/config/ascend910b/rope_with_sin_cos_cache_binary.json",
+    "op_host/config/ascend910b/rope_with_sin_cos_cache_simplified_key.ini",
+    "op_host/config/ascend950/rope_with_sin_cos_cache_binary.json",
+    "op_host/config/ascend950/rope_with_sin_cos_cache_simplified_key.ini",
+    "op_host/config/kirin9030/rope_with_sin_cos_cache_binary.json",
+    "op_host/config/kirin9030/rope_with_sin_cos_cache_simplified_key.ini",
+    "op_host/config/kirinx90/rope_with_sin_cos_cache_binary.json",
+    "op_host/config/kirinx90/rope_with_sin_cos_cache_simplified_key.ini",
+    "op_host/op_api/aclnn_rope_with_sin_cos_cache.cpp",
+    "op_host/op_api/aclnn_rope_with_sin_cos_cache.h",
+    "op_host/op_api/aclnn_rope_with_sin_cos_cache_v2.h",
+    "op_host/op_api/rope_with_sin_cos_cache.cpp",
+    "op_host/op_api/rope_with_sin_cos_cache.h",
+    "op_host/op_api/rsqrt.h",
+    "op_host/rope_with_sin_cos_cache_def.cpp",
+    "op_host/rope_with_sin_cos_cache_infershape.cpp",
+    "op_host/rope_with_sin_cos_cache_tiling.cpp",
+    "op_host/rope_with_sin_cos_cache_tiling.h",
+    "op_kernel/arch35/rope_with_sin_cos_cache_base.h",
+    "op_kernel/arch35/rope_with_sin_cos_cache_f_bf16.h",
+    "op_kernel/arch35/rope_with_sin_cos_cache_fp32.h",
+    "op_kernel/rope_with_sin_cos_cache.cpp",
+    "op_kernel/rope_with_sin_cos_cache_apt.cpp",
+    "op_kernel/rope_with_sin_cos_cache_base.h",
+    "op_kernel/rope_with_sin_cos_cache_f_bf16.h",
+    "op_kernel/rope_with_sin_cos_cache_fp32.h"
+  ],
+  "test_paths": [
+    "op_speed_test/rope_with_sin_cos_cache_test.py"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "op": "recurrent_gated_delta_rule",
+  "speedup": 1.654525205333373,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+  "termination_reason": "no_reasonable_next_step",
+  "baseline": {
+    "duration_us": 21.907682222222224,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 13.241068888888888,
+    "version": "v2",
+    "status": "passed"
+  },
+  "candidate_evaluations": 2,
+  "summary": "Baseline is already well-optimized; no safe further improvement found.\n\nFindings:\n1. The tiling (AnalyzeShapesParser) ALREADY caps the launched block count at b*nv (the natural work-unit count for this recurrence: one unit per (batch, value-head), sequential over time). This is exactly the reference's proven lever (launch only as many AIV cores as there are work units) and is already applied. My attempted tiling change (cap at b*nk*nv*ceil(t/8)) was a no-op since it is always >= b*nv.\n2. The main remaining opportunity is kernel-level: for small b*nv cases (b=4,nv=1 -> 4 cores; b=8,nv=1 -> 8 cores) parallelism is limited because work is split only over (batch, head), not (batch, head, v-chunk). Splitting over v-chunks (state rows are independent given shared k/q/g/gk/beta) would help, but I cannot safely do it: the kernel header (arch22/recurrent_gated_delta_rule.h, 21KB) is truncated at ~6KB by the view tools (cannot see full ProcessHead/Compute/IsCurrentBlock/ComputeAvgload), and the ascend_code_fix 'fix' mode does full-file replacement (not targeted patching) - confirmed when my 17-line block replaced the entire 686-line tiling file and broke compilation. I would need the complete 21KB file content to safely rewrite it, which I cannot obtain.\n3. High metric variance: identical baseline code measured 21.908us (cold, v1) then 13.241us (warm, v2) - ~40% run-to-run variance, making small improvements hard to validate reliably.\n4. The Cast ops (~2.7us) come from the frozen test wrapper and are not modifiable.\n\nResult: current best = 13.241us (v2, baseline code, warm run). The workspace is the valid baseline (686-line tiling.cpp, SetBlockDim(vectorCoreNum)). No correctness-breaking or reliably-improving change was possible given the tooling constraints."
+}

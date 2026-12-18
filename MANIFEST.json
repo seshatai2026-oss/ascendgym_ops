@@ -1,0 +1,160 @@
+{
+  "agent": "Seshat-kernel-suite-v1",
+  "note": "Per-op historical second-best run: client trajectory and candidate source versions.",
+  "n_ops": 17,
+  "ops": [
+    {
+      "op": "add_rms_norm",
+      "speedup": 1.6070300787196885,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v3",
+      "n_version_backups": 8,
+      "traj_bytes": 381297,
+      "folder": "add_rms_norm_S1.6070x"
+    },
+    {
+      "op": "clipped_swiglu",
+      "speedup": 2.6380576471771997,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261129-211825",
+      "best_version": "v6",
+      "n_version_backups": 13,
+      "traj_bytes": 638976,
+      "folder": "clipped_swiglu_S2.6381x"
+    },
+    {
+      "op": "fused_gdn_gating",
+      "speedup": 3.3741860132778405,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v8",
+      "n_version_backups": 15,
+      "traj_bytes": 304523,
+      "folder": "fused_gdn_gating_S3.3742x"
+    },
+    {
+      "op": "hc_post",
+      "speedup": 1.8611793640624161,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v2",
+      "n_version_backups": 10,
+      "traj_bytes": 346279,
+      "folder": "hc_post_S1.8612x"
+    },
+    {
+      "op": "hc_pre_sinkhorn",
+      "speedup": 2.1169012253388373,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v3",
+      "n_version_backups": 8,
+      "traj_bytes": 1457085,
+      "folder": "hc_pre_sinkhorn_S2.1169x"
+    },
+    {
+      "op": "interleave_rope",
+      "speedup": 2.3491642703946387,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v7",
+      "n_version_backups": 12,
+      "traj_bytes": 451466,
+      "folder": "interleave_rope_S2.3492x"
+    },
+    {
+      "op": "lightning_indexer",
+      "speedup": 1.402198910918659,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v5",
+      "n_version_backups": 11,
+      "traj_bytes": 640471,
+      "folder": "lightning_indexer_S1.4022x"
+    },
+    {
+      "op": "mla_prolog",
+      "speedup": 1.6707715311120832,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v5",
+      "n_version_backups": 11,
+      "traj_bytes": 1026673,
+      "folder": "mla_prolog_S1.6708x"
+    },
+    {
+      "op": "moe_fused_topk",
+      "speedup": 1.575420416972152,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v4",
+      "n_version_backups": 13,
+      "traj_bytes": 301197,
+      "folder": "moe_fused_topk_S1.5754x"
+    },
+    {
+      "op": "moe_gating_top_k",
+      "speedup": 1.756980565278285,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261202-235800",
+      "best_version": "v2",
+      "n_version_backups": 8,
+      "traj_bytes": 327456,
+      "folder": "moe_gating_top_k_S1.7570x"
+    },
+    {
+      "op": "moe_token_unpermute",
+      "speedup": 2.0418778301144873,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v4",
+      "n_version_backups": 11,
+      "traj_bytes": 515837,
+      "folder": "moe_token_unpermute_S2.0419x"
+    },
+    {
+      "op": "qkv_rms_norm_rope_cache",
+      "speedup": 1.4039453297523716,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v4",
+      "n_version_backups": 11,
+      "traj_bytes": 429984,
+      "folder": "qkv_rms_norm_rope_cache_S1.4039x"
+    },
+    {
+      "op": "recurrent_gated_delta_rule",
+      "speedup": 1.654525205333373,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v2",
+      "n_version_backups": 7,
+      "traj_bytes": 361375,
+      "folder": "recurrent_gated_delta_rule_S1.6545x"
+    },
+    {
+      "op": "rms_norm",
+      "speedup": 1.575991753471679,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261129-211825",
+      "best_version": "v5",
+      "n_version_backups": 11,
+      "traj_bytes": 970408,
+      "folder": "rms_norm_S1.5760x"
+    },
+    {
+      "op": "rope_with_sin_cos_cache",
+      "speedup": 1.4551131456417044,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v3",
+      "n_version_backups": 8,
+      "traj_bytes": 813164,
+      "folder": "rope_with_sin_cos_cache_S1.4551x"
+    },
+    {
+      "op": "sparse_flash_attention",
+      "speedup": 1.4093199552181634,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v8",
+      "n_version_backups": 13,
+      "traj_bytes": 770786,
+      "folder": "sparse_flash_attention_S1.4093x"
+    },
+    {
+      "op": "swi_glu",
+      "speedup": 2.0659557404783535,
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v3",
+      "n_version_backups": 10,
+      "traj_bytes": 284957,
+      "folder": "swi_glu_S2.0660x"
+    }
+  ]
+}

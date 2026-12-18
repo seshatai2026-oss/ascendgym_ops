@@ -1,0 +1,18 @@
+{
+  "op": "clipped_swiglu",
+  "speedup": 2.6380576471771997,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261129-211825",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 17.153999999999996,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 6.502511428571429,
+    "version": "v6",
+    "status": "passed"
+  },
+  "candidate_evaluations": 8,
+  "summary": "Optimized clipped_swiglu via data-size-aware core-count selection in the tiling (op_host/clipped_swiglu_tiling.cpp). Final best = v6 at 6.503us (native-aligned sum of per-op mean: mean(ClippedSwiglu)=4.748us + mean(Cast)=1.755us). The Cast ops originate from the frozen test harness (dtype conversion) and are constant, so only the ClippedSwiglu kernel time was optimizable. I tuned the per-size core count: small cases (<=4096 pairs) use 1-4 cores, mid cases (8192-16384 pairs) use 8 cores, and the four 32768-pair cases use 8 cores (4096 pairs/core). I empirically compared 4/8/16 cores for the 32768-pair cases: 8 cores (6.503us) beat 16 cores (7.238us, excess launch/scheduling overhead) and 4 cores (6.580us, insufficient parallelism). The kernel is a balanced mix of vector (sigmoid/multiply), scalar (address calc), and memory (load/store); the UB is far from saturated (~32KB of 256KB), so loop count and UB tiling are not the bottleneck. All 10 golden cases pass with the 1e-4 tolerance. The best version (v6) is restored to the workspace."
+}

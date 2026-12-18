@@ -1,0 +1,423 @@
+{
+  "schema_version": "klens-client-result-v1",
+  "success": true,
+  "op_name": "sparse_flash_attention",
+  "termination_reason": "completed",
+  "summary": "Optimized sparse_flash_attention from 26.637us (baseline v1) to 18.901us (best v8) = 1.41x speedup (29% reduction), all 10 correctness cases pass.\n\nRoot cause: tiling always used all 26 AIC cores (coreNum_=aicNum_). For small/medium cases (work=B*S1*G=32..384) the kernel is overhead-bound (scalar ratio 0.34-0.63, MAC ratio ~0.01); each active core pays a fixed launch/preload cost, so more cores = slower.\n\nFix (op_host/sparse_flash_attention_tiling.cpp only, no kernel changes): core-count heuristic in SFAMlaTiling::InitParams() balancing per-core work vs fixed per-core overhead: work<256 -> threshold 16 (more cores); work 256-511 -> threshold 32 (fewer cores ~8); work>=512 -> threshold 16 (all cores, compute/memory-bound). SplitBalanced() uses coreNum_. This cut cross-core overhead on the 8 small/medium cases (e.g. case2 21.26->12.0us, case9 20.34->13.1us) while keeping the 2 large cases (work 384/768) on appropriate core counts.\n\nExplored/rejected: CMakeLists fusion flags (broke build, reverted); uniform threshold 32 (20.98us worse); threshold 48 for medium (19.46us worse); extending threshold 48 to 512-1023 (19.32us worse). Verified robustness: same code measured 19.151us (v5) and 18.901us (v8).\n\nRemaining cost: the 2 largest cases (work 384/768, ~20-24us) are compute/memory-bound and already use appropriate core counts; further gains would need kernel-level scalar-op reductions in the 1031-line Process(), beyond safe reach given the ~400-line read limit on the large kernel/tiling files.",
+  "candidate_evaluations": 8,
+  "candidate_solutions_target": 80,
+  "baseline": {
+    "duration_us": 26.63688,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 18.90052,
+    "version": "v8",
+    "status": "passed"
+  },
+  "speedup": 1.4093199552181634,
+  "final_verification": {
+    "requested": 5,
+    "valid": true,
+    "evaluations": [
+      {
+        "evaluation_id": "RF001",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 19.518629999999998,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v8",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.01951863,
+            "exec_time_us": 19.518629999999998,
+            "exec_time_us_legacy": 228.47680000000003,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version9",
+              "version": 9
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/sparse_flash_attention/sparse_flash_attention",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_20261201_223221.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — sparse_flash_attention\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Core Time (us) | MAC Time (us) | MAC Ratio | MTE1 Ratio | MTE2 Time (us) | MTE2 Ratio | Scalar Ratio | Fixpipe Ratio | Cube Util (%) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| SparseFlashAttention | `1,4,8,512;1,8,1,512;1,8,1,512;1,4,1,16;;1;1;1,4,8,64;1,8,1,64;` | `1,4,8,512;1,1,4,8;1,1,4,8` | 13.304 | 11.831 | 0.684 | 0.058 | 0.074 | 3.407 | 0.288 | 0.591 | 0.331 | 7.12 | 12.263 | 0.969 | 0.079 | 0.369 | 0.093 | 0.089 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.924 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.937 | 0.030 | 0.032 | 0.490 | 0.294 | 0.152 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.756 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.856 | 0.030 | 0.036 | 0.514 | 0.139 | 0.168 |\n| SparseFlashAttention | `2,3,16,512;2,6,1,512;2,6,1,512;2,3,1,32;;2;2;2,3,16,64;2,6,1,64;` | `2,3,16,512;2,1,3,16;2,1,3,16` | 12.344 | 9.997 | 0.345 | 0.035 | 0.044 | 1.792 | 0.179 | 0.596 | 0.212 | 19.44 | 10.640 | 0.710 | 0.067 | 0.359 | 0.075 | 0.042 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 3.360 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.492 | 0.030 | 0.020 | 0.494 | 0.211 | 0.146 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 2.900 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.276 | 0.030 | 0.024 | 0.681 | 0.117 | 0.150 |\n| SparseFlashAttention | `2,4,8,512;2,4,1,512;2,4,1,512;2,4,1,8;;2;2;2,4,8,64;2,4,1,64;` | `2,4,8,512;2,1,4,8;2,1,4,8` | 13.580 | 11.746 | 0.693 | 0.059 | 0.075 | 3.171 | 0.270 | 0.628 | 0.326 | 13.84 | 12.170 | 0.980 | 0.081 | 0.372 | 0.091 | 0.078 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 2.688 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.225 | 0.030 | 0.025 | 0.601 | 0.222 | 0.119 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 3.388 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.525 | 0.030 | 0.020 | 0.222 | 0.135 | 0.209 |\n| SparseFlashAttention | `1,8,32,512;1,32,1,512;1,32,1,512;1,8,1,64;;1;1;1,8,32,64;1,32,1,64;` | `1,8,32,512;1,1,8,32;1,1,8,32` | 16.216 | 12.965 | 0.427 | 0.033 | 0.049 | 1.873 | 0.145 | 0.514 | 0.164 | 25.58 | 14.256 | 1.340 | 0.094 | 0.350 | 0.121 | 0.059 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 3.880 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.980 | 0.045 | 0.023 | 0.279 | 0.274 | 0.197 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 2.952 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.349 | 0.045 | 0.033 | 0.650 | 0.124 | 0.158 |\n| SparseFlashAttention | `3,2,16,512;3,8,1,512;3,8,1,512;3,2,1,16;;3;3;3,2,16,64;3,8,1,64;` | `3,2,16,512;3,1,2,16;3,1,2,16` | 14.540 | 12.159 | 0.337 | 0.028 | 0.036 | 1.768 | 0.145 | 0.465 | 0.175 | 20.07 | 12.770 | 0.689 | 0.054 | 0.290 | 0.085 | 0.040 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 4.196 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.922 | 0.030 | 0.015 | 0.247 | 0.220 | 0.217 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 2.896 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.261 | 0.030 | 0.024 | 0.683 | 0.110 | 0.154 |\n| SparseFlashAttention | `1,5,8,512;1,16,1,512;1,16,1,512;1,5,1,8;;1;1;1,5,8,64;1,16,1,64;` | `1,5,8,512;1,1,5,8;1,1,5,8` | 13.545 | 11.095 | 0.583 | 0.052 | 0.066 | 2.833 | 0.256 | 0.585 | 0.296 | 9.83 | 11.543 | 0.841 | 0.073 | 0.360 | 0.094 | 0.063 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 2.056 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.978 | 0.030 | 0.031 | 0.514 | 0.279 | 0.146 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 1.844 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.827 | 0.030 | 0.037 | 0.579 | 0.144 | 0.174 |\n| SparseFlashAttention | `2,6,64,512;2,12,1,512;2,12,1,512;2,6,1,32;;2;2;2,6,64,64;2,12,1,64;` | `2,6,64,512;2,1,6,64;2,1,6,64` | 25.257 | 16.135 | 0.213 | 0.013 | 0.018 | 1.244 | 0.077 | 0.619 | 0.093 | 61.34 | 15.643 | 1.051 | 0.067 | 0.398 | 0.195 | 0.039 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 5.592 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 4.155 | 0.091 | 0.022 | 0.055 | 0.352 | 0.255 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 3.036 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.689 | 0.091 | 0.054 | 0.476 | 0.190 | 0.262 |\n| SparseFlashAttention | `2,4,32,512;2,16,1,512;2,16,1,512;2,4,1,32;;2;2;2,4,32,64;2,16,1,64;` | `2,4,32,512;2,1,4,32;2,1,4,32` | 17.312 | 13.942 | 0.347 | 0.025 | 0.034 | 2.003 | 0.144 | 0.469 | 0.172 | 25.77 | 15.255 | 1.350 | 0.089 | 0.298 | 0.104 | 0.063 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 5.684 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 3.359 | 0.045 | 0.013 | 0.060 | 0.262 | 0.201 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 2.872 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.312 | 0.045 | 0.035 | 0.642 | 0.137 | 0.152 |\n| SparseFlashAttention | `1,6,16,512;1,6,1,512;1,6,1,512;1,6,1,8;;1;1;1,6,16,64;1,6,1,64;` | `1,6,16,512;1,1,6,16;1,1,6,16` | 14.188 | 11.528 | 0.335 | 0.029 | 0.038 | 1.729 | 0.150 | 0.530 | 0.182 | 19.50 | 12.182 | 0.690 | 0.057 | 0.339 | 0.085 | 0.037 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 4.476 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.010 | 0.030 | 0.015 | 0.279 | 0.209 | 0.191 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 3.064 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.349 | 0.030 | 0.023 | 0.723 | 0.098 | 0.128 |\n| SparseFlashAttention | `3,8,16,512;3,32,1,512;3,32,1,512;3,8,1,64;;3;3;3,8,16,64;3,32,1,64;` | `3,8,16,512;3,1,8,16;3,1,8,16` | 21.608 | 18.395 | 0.735 | 0.040 | 0.064 | 4.265 | 0.232 | 0.565 | 0.224 | 40.86 | 18.942 | 1.363 | 0.072 | 0.416 | 0.145 | 0.074 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 4.916 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.958 | 0.056 | 0.019 | 0.129 | 0.282 | 0.248 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 3.100 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.461 | 0.056 | 0.038 | 0.621 | 0.148 | 0.167 |\n\n- **Total Task Duration:** 228.477 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 19.519 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Core Time (us) | AI Core 上的平均执行耗时，基于 total_cycles 与 block dim 计算，单位 μs。 |\n| MAC Time (us) | AI Core 上 MAC（Cube 矩阵乘）单元的执行耗时，单位 μs。 |\n| MAC Ratio | MAC（Cube 矩阵乘）单元耗时占 AI Core 总耗时的比例，反映 Cube 计算密集度。 |\n| MTE1 Ratio | MTE1（L1→L0 搬运）耗时占比，反映片上数据搬运压力。 |\n| MTE2 Time (us) | MTE2（GM/外部存储→L1 搬入）耗时，单位 μs，反映从主存搬入数据的开销。 |\n| MTE2 Ratio | MTE2（GM→L1 搬入）耗时占比，比例高通常意味着算子受访存带宽限制。 |\n| Scalar Ratio | Scalar（标量）单元耗时占比，反映标量指令开销。 |\n| Fixpipe Ratio | Fixpipe（定点流水/结果搬出）耗时占比。 |\n| Cube Util (%) | Cube 单元利用率（%），越高表示矩阵乘算力被利用得越充分。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_results_SparseFlashAttention_20261201_223221/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "current_version": 9,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version9",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_exec_time_us": null,
+            "best_version": null,
+            "deleted_count": 0,
+            "deleted_files": [],
+            "failed_count": 0,
+            "failed_files": [],
+            "message": "restored 20 file(s), deleted 0 stale file(s) from sparse_flash_attention_version8",
+            "op_name": "sparse_flash_attention",
+            "requested_version": "v8",
+            "restored_count": 20,
+            "restored_files": [
+              {
+                "bytes_written": 5772,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_sparse_flash_attention.cpp"
+              },
+              {
+                "bytes_written": 2279,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_sparse_flash_attention.h"
+              },
+              {
+                "bytes_written": 4810,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_sparse_flash_attention_v2.cpp"
+              },
+              {
+                "bytes_written": 2336,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_sparse_flash_attention_v2.h"
+              },
+              {
+                "bytes_written": 4633,
+                "changed": false,
+                "file_path": "op_host/sparse_flash_attention_def.cpp"
+              },
+              {
+                "bytes_written": 6398,
+                "changed": false,
+                "file_path": "op_host/sparse_flash_attention_infershape.cpp"
+              },
+              {
+                "bytes_written": 94496,
+                "changed": false,
+                "file_path": "op_host/sparse_flash_attention_tiling.cpp"
+              },
+              {
+                "bytes_written": 23117,
+                "changed": false,
+                "file_path": "op_host/sparse_flash_attention_tiling.h"
+              },
+              {
+                "bytes_written": 46507,
+                "changed": false,
+                "file_path": "op_kernel/arch22/sparse_flash_attention_kernel_mla.h"
+              },
+              {
+                "bytes_written": 58282,
+                "changed": false,
+                "file_path": "op_kernel/arch22/sparse_flash_attention_service_cube_mla.h"
+              },
+              {
+                "bytes_written": 76534,
+                "changed": false,
+                "file_path": "op_kernel/arch22/sparse_flash_attention_service_vector_mla.h"
+              },
+              {
+                "bytes_written": 8441,
+                "changed": false,
+                "file_path": "op_kernel/arch35/common/util_regbase.h"
+              },
+              {
+                "bytes_written": 3883,
+                "changed": false,
+                "file_path": "op_kernel/arch35/sparse_flash_attention_common_arch35.h"
+              },
+              {
+                "bytes_written": 30584,
+                "changed": false,
+                "file_path": "op_kernel/arch35/sparse_flash_attention_kernel_mla.h"
+              },
+              {
+                "bytes_written": 11736,
+                "changed": false,
+                "file_path": "op_kernel/arch35/sparse_flash_attention_kvcache.h"
+              },
+              {
+                "bytes_written": 20922,
+                "changed": false,
+                "file_path": "op_kernel/arch35/sparse_flash_attention_service_cube_mla.h"
+              },
+              {
+                "bytes_written": 48279,
+                "changed": false,
+                "file_path": "op_kernel/arch35/sparse_flash_attention_service_vector_mla.h"
+              },
+              {
+                "bytes_written": 5750,
+                "changed": false,
+                "file_path": "op_kernel/sparse_flash_attention.cpp"
+              },
+              {
+                "bytes_written": 7067,
+                "changed": false,
+                "file_path": "op_kernel/sparse_flash_attention_common.h"
+              },
+              {
+                "bytes_written": 5874,
+                "changed": false,
+                "file_path": "op_kernel/sparse_flash_attention_template_tiling_key.h"
+              }
+            ],
+            "restored_version": "sparse_flash_attention_version8",
+            "success": true,
+            "version_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+            "version_info": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "current_version": 8,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            },
+            "workspace_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/sparse_flash_attention/sparse_flash_attention"
+          },
+          "tool_name": "restore_op_version"
+        }
+      },
+      {
+        "evaluation_id": "RF002",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 19.84723,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v8",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.01984723,
+            "exec_time_us": 19.84723,
+            "exec_time_us_legacy": 235.70860000000002,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version10",
+              "version": 10
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/sparse_flash_attention/sparse_flash_attention",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_20261201_223429.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — sparse_flash_attention\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Core Time (us) | MAC Time (us) | MAC Ratio | MTE1 Ratio | MTE2 Time (us) | MTE2 Ratio | Scalar Ratio | Fixpipe Ratio | Cube Util (%) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| SparseFlashAttention | `1,4,8,512;1,8,1,512;1,8,1,512;1,4,1,16;;1;1;1,4,8,64;1,8,1,64;` | `1,4,8,512;1,1,4,8;1,1,4,8` | 13.208 | 11.785 | 0.707 | 0.060 | 0.074 | 3.395 | 0.288 | 0.574 | 0.322 | 7.14 | 12.212 | 0.967 | 0.079 | 0.368 | 0.094 | 0.090 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.892 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.923 | 0.030 | 0.033 | 0.495 | 0.287 | 0.153 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.884 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.871 | 0.030 | 0.035 | 0.451 | 0.149 | 0.165 |\n| SparseFlashAttention | `2,3,16,512;2,6,1,512;2,6,1,512;2,3,1,32;;2;2;2,3,16,64;2,6,1,64;` | `2,3,16,512;2,1,3,16;2,1,3,16` | 12.484 | 10.128 | 0.340 | 0.034 | 0.043 | 1.761 | 0.174 | 0.594 | 0.205 | 19.47 | 10.776 | 0.710 | 0.066 | 0.353 | 0.081 | 0.043 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 3.860 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.618 | 0.030 | 0.019 | 0.444 | 0.221 | 0.153 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 3.028 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.313 | 0.030 | 0.023 | 0.699 | 0.111 | 0.137 |\n| SparseFlashAttention | `2,4,8,512;2,4,1,512;2,4,1,512;2,4,1,8;;2;2;2,4,8,64;2,4,1,64;` | `2,4,8,512;2,1,4,8;2,1,4,8` | 13.936 | 11.853 | 0.687 | 0.058 | 0.073 | 3.176 | 0.268 | 0.636 | 0.331 | 13.61 | 12.270 | 0.972 | 0.079 | 0.375 | 0.088 | 0.079 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 2.532 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.170 | 0.030 | 0.026 | 0.586 | 0.230 | 0.122 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 4.476 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.142 | 0.030 | 0.015 | 0.232 | 0.175 | 0.157 |\n| SparseFlashAttention | `1,8,32,512;1,32,1,512;1,32,1,512;1,8,1,64;;1;1;1,8,32,64;1,32,1,64;` | `1,8,32,512;1,1,8,32;1,1,8,32` | 16.268 | 13.044 | 0.428 | 0.033 | 0.049 | 1.850 | 0.142 | 0.516 | 0.162 | 25.66 | 14.338 | 1.338 | 0.093 | 0.344 | 0.119 | 0.057 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 4.720 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.542 | 0.045 | 0.018 | 0.188 | 0.268 | 0.270 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 2.980 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.366 | 0.045 | 0.033 | 0.639 | 0.128 | 0.162 |\n| SparseFlashAttention | `3,2,16,512;3,8,1,512;3,8,1,512;3,2,1,16;;3;3;3,2,16,64;3,8,1,64;` | `3,2,16,512;3,1,2,16;3,1,2,16` | 14.208 | 11.739 | 0.339 | 0.029 | 0.037 | 1.781 | 0.152 | 0.486 | 0.182 | 19.83 | 12.353 | 0.689 | 0.056 | 0.303 | 0.084 | 0.041 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 5.164 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.231 | 0.030 | 0.013 | 0.197 | 0.209 | 0.213 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 2.776 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.219 | 0.030 | 0.025 | 0.661 | 0.117 | 0.166 |\n| SparseFlashAttention | `1,5,8,512;1,16,1,512;1,16,1,512;1,5,1,8;;1;1;1,5,8,64;1,16,1,64;` | `1,5,8,512;1,1,5,8;1,1,5,8` | 13.437 | 10.900 | 0.577 | 0.053 | 0.067 | 2.799 | 0.257 | 0.594 | 0.300 | 9.74 | 11.358 | 0.838 | 0.074 | 0.366 | 0.095 | 0.065 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 2.052 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.964 | 0.030 | 0.031 | 0.514 | 0.276 | 0.147 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 1.880 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.872 | 0.030 | 0.035 | 0.579 | 0.138 | 0.164 |\n| SparseFlashAttention | `2,6,64,512;2,12,1,512;2,12,1,512;2,6,1,32;;2;2;2,6,64,64;2,12,1,64;` | `2,6,64,512;2,1,6,64;2,1,6,64` | 25.237 | 16.208 | 0.214 | 0.013 | 0.018 | 1.211 | 0.075 | 0.588 | 0.093 | 61.66 | 15.568 | 1.049 | 0.067 | 0.409 | 0.176 | 0.041 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 7.056 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 5.521 | 0.091 | 0.016 | 0.040 | 0.351 | 0.265 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 3.112 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.684 | 0.091 | 0.054 | 0.501 | 0.177 | 0.249 |\n| SparseFlashAttention | `2,4,32,512;2,16,1,512;2,16,1,512;2,4,1,32;;2;2;2,4,32,64;2,16,1,64;` | `2,4,32,512;2,1,4,32;2,1,4,32` | 17.016 | 13.612 | 0.364 | 0.027 | 0.035 | 1.967 | 0.145 | 0.484 | 0.173 | 25.60 | 14.941 | 1.350 | 0.090 | 0.307 | 0.109 | 0.062 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 7.216 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 4.815 | 0.045 | 0.009 | 0.041 | 0.283 | 0.223 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 2.816 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.289 | 0.045 | 0.035 | 0.623 | 0.142 | 0.161 |\n| SparseFlashAttention | `1,6,16,512;1,6,1,512;1,6,1,512;1,6,1,8;;1;1;1,6,16,64;1,6,1,64;` | `1,6,16,512;1,1,6,16;1,1,6,16` | 14.104 | 11.449 | 0.335 | 0.029 | 0.038 | 1.734 | 0.152 | 0.512 | 0.183 | 19.48 | 12.098 | 0.691 | 0.057 | 0.336 | 0.082 | 0.037 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 4.952 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.163 | 0.030 | 0.014 | 0.218 | 0.199 | 0.217 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 2.852 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.241 | 0.030 | 0.024 | 0.679 | 0.112 | 0.153 |\n| SparseFlashAttention | `3,8,16,512;3,32,1,512;3,32,1,512;3,8,1,64;;3;3;3,8,16,64;3,32,1,64;` | `3,8,16,512;3,1,8,16;3,1,8,16` | 21.336 | 18.270 | 0.733 | 0.040 | 0.064 | 4.332 | 0.237 | 0.545 | 0.231 | 41.10 | 18.811 | 1.363 | 0.073 | 0.354 | 0.160 | 0.072 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 6.164 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 3.802 | 0.056 | 0.015 | 0.089 | 0.278 | 0.278 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 3.060 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.481 | 0.056 | 0.038 | 0.606 | 0.148 | 0.182 |\n\n- **Total Task Duration:** 235.709 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 19.847 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Core Time (us) | AI Core 上的平均执行耗时，基于 total_cycles 与 block dim 计算，单位 μs。 |\n| MAC Time (us) | AI Core 上 MAC（Cube 矩阵乘）单元的执行耗时，单位 μs。 |\n| MAC Ratio | MAC（Cube 矩阵乘）单元耗时占 AI Core 总耗时的比例，反映 Cube 计算密集度。 |\n| MTE1 Ratio | MTE1（L1→L0 搬运）耗时占比，反映片上数据搬运压力。 |\n| MTE2 Time (us) | MTE2（GM/外部存储→L1 搬入）耗时，单位 μs，反映从主存搬入数据的开销。 |\n| MTE2 Ratio | MTE2（GM→L1 搬入）耗时占比，比例高通常意味着算子受访存带宽限制。 |\n| Scalar Ratio | Scalar（标量）单元耗时占比，反映标量指令开销。 |\n| Fixpipe Ratio | Fixpipe（定点流水/结果搬出）耗时占比。 |\n| Cube Util (%) | Cube 单元利用率（%），越高表示矩阵乘算力被利用得越充分。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_results_SparseFlashAttention_20261201_223429/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "current_version": 10,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version10",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF003",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 19.031830000000003,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v8",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.019031830000000003,
+            "exec_time_us": 19.031830000000003,
+            "exec_time_us_legacy": 223.44519999999997,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version11",
+              "version": 11
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/sparse_flash_attention/sparse_flash_attention",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_20261201_223624.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — sparse_flash_attention\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Core Time (us) | MAC Time (us) | MAC Ratio | MTE1 Ratio | MTE2 Time (us) | MTE2 Ratio | Scalar Ratio | Fixpipe Ratio | Cube Util (%) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| SparseFlashAttention | `1,4,8,512;1,8,1,512;1,8,1,512;1,4,1,16;;1;1;1,4,8,64;1,8,1,64;` | `1,4,8,512;1,1,4,8;1,1,4,8` | 13.380 | 11.905 | 0.683 | 0.057 | 0.073 | 3.324 | 0.279 | 0.578 | 0.327 | 7.12 | 12.340 | 0.967 | 0.078 | 0.365 | 0.096 | 0.088 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.820 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.891 | 0.030 | 0.034 | 0.479 | 0.295 | 0.160 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.732 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.826 | 0.030 | 0.037 | 0.489 | 0.149 | 0.172 |\n| SparseFlashAttention | `2,3,16,512;2,6,1,512;2,6,1,512;2,3,1,32;;2;2;2,3,16,64;2,6,1,64;` | `2,3,16,512;2,1,3,16;2,1,3,16` | 12.237 | 9.953 | 0.343 | 0.034 | 0.044 | 1.757 | 0.176 | 0.586 | 0.209 | 19.52 | 10.584 | 0.709 | 0.067 | 0.359 | 0.072 | 0.044 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 3.240 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.481 | 0.030 | 0.021 | 0.524 | 0.221 | 0.136 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 3.004 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.309 | 0.030 | 0.024 | 0.697 | 0.109 | 0.143 |\n| SparseFlashAttention | `2,4,8,512;2,4,1,512;2,4,1,512;2,4,1,8;;2;2;2,4,8,64;2,4,1,64;` | `2,4,8,512;2,1,4,8;2,1,4,8` | 13.304 | 11.597 | 0.690 | 0.060 | 0.075 | 3.072 | 0.265 | 0.626 | 0.329 | 13.95 | 12.014 | 0.976 | 0.081 | 0.372 | 0.083 | 0.079 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 2.520 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.161 | 0.030 | 0.026 | 0.579 | 0.237 | 0.124 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 3.436 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.507 | 0.030 | 0.020 | 0.197 | 0.187 | 0.164 |\n| SparseFlashAttention | `1,8,32,512;1,32,1,512;1,32,1,512;1,8,1,64;;1;1;1,8,32,64;1,32,1,64;` | `1,8,32,512;1,1,8,32;1,1,8,32` | 15.896 | 12.775 | 0.429 | 0.034 | 0.049 | 1.915 | 0.150 | 0.501 | 0.167 | 25.72 | 14.031 | 1.337 | 0.095 | 0.352 | 0.117 | 0.059 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 3.908 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.057 | 0.045 | 0.022 | 0.248 | 0.274 | 0.223 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 3.076 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.385 | 0.045 | 0.033 | 0.663 | 0.124 | 0.148 |\n| SparseFlashAttention | `3,2,16,512;3,8,1,512;3,8,1,512;3,2,1,16;;3;3;3,2,16,64;3,8,1,64;` | `3,2,16,512;3,1,2,16;3,1,2,16` | 13.940 | 11.589 | 0.335 | 0.029 | 0.038 | 1.764 | 0.152 | 0.482 | 0.183 | 19.95 | 12.190 | 0.688 | 0.056 | 0.300 | 0.081 | 0.043 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 4.180 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.867 | 0.030 | 0.016 | 0.254 | 0.203 | 0.199 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 2.824 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.208 | 0.030 | 0.025 | 0.677 | 0.118 | 0.148 |\n| SparseFlashAttention | `1,5,8,512;1,16,1,512;1,16,1,512;1,5,1,8;;1;1;1,5,8,64;1,16,1,64;` | `1,5,8,512;1,1,5,8;1,1,5,8` | 13.104 | 10.715 | 0.579 | 0.054 | 0.069 | 2.827 | 0.264 | 0.594 | 0.306 | 9.81 | 11.175 | 0.835 | 0.075 | 0.370 | 0.091 | 0.063 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 2.060 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.000 | 0.030 | 0.031 | 0.530 | 0.265 | 0.146 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 1.836 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.826 | 0.030 | 0.037 | 0.570 | 0.144 | 0.175 |\n| SparseFlashAttention | `2,6,64,512;2,12,1,512;2,12,1,512;2,6,1,32;;2;2;2,6,64,64;2,12,1,64;` | `2,6,64,512;2,1,6,64;2,1,6,64` | 24.720 | 15.559 | 0.215 | 0.014 | 0.018 | 1.205 | 0.077 | 0.556 | 0.095 | 60.43 | 15.014 | 1.049 | 0.070 | 0.391 | 0.181 | 0.041 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 5.600 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 4.240 | 0.091 | 0.021 | 0.055 | 0.361 | 0.252 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 3.100 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.665 | 0.091 | 0.055 | 0.506 | 0.179 | 0.241 |\n| SparseFlashAttention | `2,4,32,512;2,16,1,512;2,16,1,512;2,4,1,32;;2;2;2,4,32,64;2,16,1,64;` | `2,4,32,512;2,1,4,32;2,1,4,32` | 16.808 | 13.666 | 0.350 | 0.025 | 0.035 | 1.952 | 0.143 | 0.476 | 0.174 | 26.02 | 14.917 | 1.347 | 0.090 | 0.299 | 0.101 | 0.062 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 5.800 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 3.714 | 0.045 | 0.012 | 0.058 | 0.286 | 0.212 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 2.776 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.303 | 0.045 | 0.035 | 0.605 | 0.145 | 0.178 |\n| SparseFlashAttention | `1,6,16,512;1,6,1,512;1,6,1,512;1,6,1,8;;1;1;1,6,16,64;1,6,1,64;` | `1,6,16,512;1,1,6,16;1,1,6,16` | 13.281 | 10.875 | 0.335 | 0.031 | 0.040 | 1.756 | 0.162 | 0.504 | 0.197 | 19.65 | 11.517 | 0.692 | 0.060 | 0.307 | 0.067 | 0.039 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 4.468 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.980 | 0.030 | 0.016 | 0.287 | 0.193 | 0.190 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 2.860 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.221 | 0.030 | 0.025 | 0.689 | 0.111 | 0.144 |\n| SparseFlashAttention | `3,8,16,512;3,32,1,512;3,32,1,512;3,8,1,64;;3;3;3,8,16,64;3,32,1,64;` | `3,8,16,512;3,1,8,16;3,1,8,16` | 20.520 | 17.412 | 0.735 | 0.042 | 0.068 | 4.018 | 0.231 | 0.547 | 0.233 | 40.73 | 17.952 | 1.359 | 0.076 | 0.372 | 0.135 | 0.070 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 4.996 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 3.030 | 0.056 | 0.018 | 0.135 | 0.284 | 0.243 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 3.016 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.477 | 0.056 | 0.038 | 0.592 | 0.158 | 0.187 |\n\n- **Total Task Duration:** 223.445 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 19.032 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Core Time (us) | AI Core 上的平均执行耗时，基于 total_cycles 与 block dim 计算，单位 μs。 |\n| MAC Time (us) | AI Core 上 MAC（Cube 矩阵乘）单元的执行耗时，单位 μs。 |\n| MAC Ratio | MAC（Cube 矩阵乘）单元耗时占 AI Core 总耗时的比例，反映 Cube 计算密集度。 |\n| MTE1 Ratio | MTE1（L1→L0 搬运）耗时占比，反映片上数据搬运压力。 |\n| MTE2 Time (us) | MTE2（GM/外部存储→L1 搬入）耗时，单位 μs，反映从主存搬入数据的开销。 |\n| MTE2 Ratio | MTE2（GM→L1 搬入）耗时占比，比例高通常意味着算子受访存带宽限制。 |\n| Scalar Ratio | Scalar（标量）单元耗时占比，反映标量指令开销。 |\n| Fixpipe Ratio | Fixpipe（定点流水/结果搬出）耗时占比。 |\n| Cube Util (%) | Cube 单元利用率（%），越高表示矩阵乘算力被利用得越充分。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_results_SparseFlashAttention_20261201_223624/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "current_version": 11,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version11",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF004",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 19.66367,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v8",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.01966367,
+            "exec_time_us": 19.66367,
+            "exec_time_us_legacy": 231.94980000000004,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version12",
+              "version": 12
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/sparse_flash_attention/sparse_flash_attention",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_20261201_223841.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — sparse_flash_attention\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Core Time (us) | MAC Time (us) | MAC Ratio | MTE1 Ratio | MTE2 Time (us) | MTE2 Ratio | Scalar Ratio | Fixpipe Ratio | Cube Util (%) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| SparseFlashAttention | `1,4,8,512;1,8,1,512;1,8,1,512;1,4,1,16;;1;1;1,4,8,64;1,8,1,64;` | `1,4,8,512;1,1,4,8;1,1,4,8` | 13.120 | 11.648 | 0.707 | 0.061 | 0.075 | 3.433 | 0.295 | 0.584 | 0.330 | 7.10 | 12.078 | 0.968 | 0.080 | 0.371 | 0.094 | 0.088 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.908 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.939 | 0.030 | 0.032 | 0.489 | 0.294 | 0.154 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.744 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.807 | 0.030 | 0.037 | 0.470 | 0.151 | 0.179 |\n| SparseFlashAttention | `2,3,16,512;2,6,1,512;2,6,1,512;2,3,1,32;;2;2;2,3,16,64;2,6,1,64;` | `2,3,16,512;2,1,3,16;2,1,3,16` | 12.452 | 10.275 | 0.340 | 0.033 | 0.043 | 1.789 | 0.174 | 0.607 | 0.204 | 19.80 | 10.905 | 0.711 | 0.066 | 0.358 | 0.094 | 0.039 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 3.656 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.515 | 0.030 | 0.020 | 0.439 | 0.197 | 0.176 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 2.912 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.252 | 0.030 | 0.024 | 0.689 | 0.110 | 0.147 |\n| SparseFlashAttention | `2,4,8,512;2,4,1,512;2,4,1,512;2,4,1,8;;2;2;2,4,8,64;2,4,1,64;` | `2,4,8,512;2,1,4,8;2,1,4,8` | 13.421 | 11.622 | 0.691 | 0.060 | 0.075 | 3.196 | 0.275 | 0.633 | 0.327 | 13.86 | 12.057 | 0.973 | 0.081 | 0.377 | 0.091 | 0.080 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 2.572 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.185 | 0.030 | 0.026 | 0.577 | 0.240 | 0.122 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 3.740 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.571 | 0.030 | 0.019 | 0.182 | 0.135 | 0.193 |\n| SparseFlashAttention | `1,8,32,512;1,32,1,512;1,32,1,512;1,8,1,64;;1;1;1,8,32,64;1,32,1,64;` | `1,8,32,512;1,1,8,32;1,1,8,32` | 16.564 | 13.470 | 0.428 | 0.032 | 0.047 | 1.866 | 0.139 | 0.482 | 0.159 | 26.02 | 14.652 | 1.339 | 0.091 | 0.379 | 0.131 | 0.059 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 4.292 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.161 | 0.045 | 0.021 | 0.240 | 0.269 | 0.220 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 3.072 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.411 | 0.045 | 0.032 | 0.656 | 0.130 | 0.148 |\n| SparseFlashAttention | `3,2,16,512;3,8,1,512;3,8,1,512;3,2,1,16;;3;3;3,2,16,64;3,8,1,64;` | `3,2,16,512;3,1,2,16;3,1,2,16` | 14.068 | 11.711 | 0.349 | 0.030 | 0.037 | 1.728 | 0.147 | 0.458 | 0.172 | 19.98 | 12.321 | 0.689 | 0.056 | 0.295 | 0.089 | 0.042 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 4.600 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.052 | 0.030 | 0.015 | 0.226 | 0.180 | 0.251 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 2.992 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.285 | 0.030 | 0.024 | 0.697 | 0.110 | 0.140 |\n| SparseFlashAttention | `1,5,8,512;1,16,1,512;1,16,1,512;1,5,1,8;;1;1;1,5,8,64;1,16,1,64;` | `1,5,8,512;1,1,5,8;1,1,5,8` | 13.068 | 10.782 | 0.582 | 0.054 | 0.068 | 2.869 | 0.266 | 0.599 | 0.308 | 9.90 | 11.233 | 0.835 | 0.074 | 0.372 | 0.089 | 0.063 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 1.984 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.958 | 0.030 | 0.032 | 0.520 | 0.268 | 0.151 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 1.820 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.810 | 0.030 | 0.038 | 0.553 | 0.147 | 0.177 |\n| SparseFlashAttention | `2,6,64,512;2,12,1,512;2,12,1,512;2,6,1,32;;2;2;2,6,64,64;2,12,1,64;` | `2,6,64,512;2,1,6,64;2,1,6,64` | 25.356 | 16.323 | 0.213 | 0.013 | 0.018 | 1.178 | 0.072 | 0.549 | 0.091 | 61.80 | 15.721 | 1.051 | 0.067 | 0.393 | 0.183 | 0.040 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 6.280 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 4.835 | 0.091 | 0.019 | 0.049 | 0.354 | 0.257 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 3.044 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.639 | 0.091 | 0.056 | 0.496 | 0.183 | 0.246 |\n| SparseFlashAttention | `2,4,32,512;2,16,1,512;2,16,1,512;2,4,1,32;;2;2;2,4,32,64;2,16,1,64;` | `2,4,32,512;2,1,4,32;2,1,4,32` | 17.137 | 14.086 | 0.366 | 0.026 | 0.034 | 1.955 | 0.139 | 0.426 | 0.166 | 26.30 | 15.260 | 1.351 | 0.089 | 0.302 | 0.100 | 0.063 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 6.444 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 3.908 | 0.045 | 0.012 | 0.059 | 0.223 | 0.227 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 2.872 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.323 | 0.045 | 0.034 | 0.628 | 0.131 | 0.169 |\n| SparseFlashAttention | `1,6,16,512;1,6,1,512;1,6,1,512;1,6,1,8;;1;1;1,6,16,64;1,6,1,64;` | `1,6,16,512;1,1,6,16;1,1,6,16` | 13.652 | 11.162 | 0.348 | 0.031 | 0.039 | 1.684 | 0.151 | 0.510 | 0.182 | 19.62 | 11.795 | 0.691 | 0.059 | 0.345 | 0.086 | 0.039 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 5.092 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.227 | 0.030 | 0.014 | 0.235 | 0.190 | 0.226 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 3.032 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.307 | 0.030 | 0.023 | 0.709 | 0.101 | 0.138 |\n| SparseFlashAttention | `3,8,16,512;3,32,1,512;3,32,1,512;3,8,1,64;;3;3;3,8,16,64;3,32,1,64;` | `3,8,16,512;3,1,8,16;3,1,8,16` | 22.485 | 19.614 | 0.730 | 0.037 | 0.060 | 3.970 | 0.202 | 0.523 | 0.205 | 41.87 | 20.156 | 1.362 | 0.068 | 0.444 | 0.133 | 0.068 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 5.564 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 3.348 | 0.056 | 0.017 | 0.107 | 0.255 | 0.290 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 3.004 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.461 | 0.056 | 0.039 | 0.598 | 0.157 | 0.181 |\n\n- **Total Task Duration:** 231.950 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 19.664 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Core Time (us) | AI Core 上的平均执行耗时，基于 total_cycles 与 block dim 计算，单位 μs。 |\n| MAC Time (us) | AI Core 上 MAC（Cube 矩阵乘）单元的执行耗时，单位 μs。 |\n| MAC Ratio | MAC（Cube 矩阵乘）单元耗时占 AI Core 总耗时的比例，反映 Cube 计算密集度。 |\n| MTE1 Ratio | MTE1（L1→L0 搬运）耗时占比，反映片上数据搬运压力。 |\n| MTE2 Time (us) | MTE2（GM/外部存储→L1 搬入）耗时，单位 μs，反映从主存搬入数据的开销。 |\n| MTE2 Ratio | MTE2（GM→L1 搬入）耗时占比，比例高通常意味着算子受访存带宽限制。 |\n| Scalar Ratio | Scalar（标量）单元耗时占比，反映标量指令开销。 |\n| Fixpipe Ratio | Fixpipe（定点流水/结果搬出）耗时占比。 |\n| Cube Util (%) | Cube 单元利用率（%），越高表示矩阵乘算力被利用得越充分。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_results_SparseFlashAttention_20261201_223841/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "current_version": 12,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version12",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF005",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 20.050500000000003,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v8",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.020050500000000002,
+            "exec_time_us": 20.050500000000003,
+            "exec_time_us_legacy": 237.8322,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version13",
+              "version": 13
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/sparse_flash_attention/sparse_flash_attention",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_20261201_224045.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — sparse_flash_attention\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Core Time (us) | MAC Time (us) | MAC Ratio | MTE1 Ratio | MTE2 Time (us) | MTE2 Ratio | Scalar Ratio | Fixpipe Ratio | Cube Util (%) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| SparseFlashAttention | `1,4,8,512;1,8,1,512;1,8,1,512;1,4,1,16;;1;1;1,4,8,64;1,8,1,64;` | `1,4,8,512;1,1,4,8;1,1,4,8` | 13.220 | 11.757 | 0.683 | 0.058 | 0.074 | 3.409 | 0.290 | 0.581 | 0.330 | 7.11 | 12.174 | 0.975 | 0.080 | 0.372 | 0.095 | 0.086 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.884 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.938 | 0.030 | 0.033 | 0.495 | 0.288 | 0.153 |\n| Cast | `1,4,8,512` | `1,4,8,512` | 1.908 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.877 | 0.030 | 0.034 | 0.491 | 0.136 | 0.166 |\n| SparseFlashAttention | `2,3,16,512;2,6,1,512;2,6,1,512;2,3,1,32;;2;2;2,3,16,64;2,6,1,64;` | `2,3,16,512;2,1,3,16;2,1,3,16` | 12.384 | 9.922 | 0.341 | 0.034 | 0.044 | 1.799 | 0.181 | 0.591 | 0.212 | 19.23 | 10.553 | 0.712 | 0.068 | 0.379 | 0.074 | 0.043 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 3.828 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.609 | 0.030 | 0.019 | 0.412 | 0.243 | 0.160 |\n| Cast | `2,3,16,512` | `2,3,16,512` | 2.924 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.264 | 0.030 | 0.024 | 0.685 | 0.111 | 0.148 |\n| SparseFlashAttention | `2,4,8,512;2,4,1,512;2,4,1,512;2,4,1,8;;2;2;2,4,8,64;2,4,1,64;` | `2,4,8,512;2,1,4,8;2,1,4,8` | 13.696 | 11.766 | 0.695 | 0.059 | 0.074 | 3.200 | 0.272 | 0.627 | 0.320 | 13.75 | 12.204 | 0.975 | 0.080 | 0.369 | 0.092 | 0.078 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 2.664 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.206 | 0.030 | 0.025 | 0.594 | 0.227 | 0.118 |\n| Cast | `2,4,8,512` | `2,4,8,512` | 4.464 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.103 | 0.030 | 0.016 | 0.243 | 0.123 | 0.196 |\n| SparseFlashAttention | `1,8,32,512;1,32,1,512;1,32,1,512;1,8,1,64;;1;1;1,8,32,64;1,32,1,64;` | `1,8,32,512;1,1,8,32;1,1,8,32` | 16.572 | 13.449 | 0.426 | 0.032 | 0.047 | 1.895 | 0.141 | 0.487 | 0.161 | 25.97 | 14.657 | 1.339 | 0.091 | 0.351 | 0.117 | 0.061 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 4.752 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.664 | 0.045 | 0.017 | 0.178 | 0.269 | 0.290 |\n| Cast | `1,8,32,512` | `1,8,32,512` | 3.064 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.427 | 0.045 | 0.032 | 0.649 | 0.129 | 0.154 |\n| SparseFlashAttention | `3,2,16,512;3,8,1,512;3,8,1,512;3,2,1,16;;3;3;3,2,16,64;3,8,1,64;` | `3,2,16,512;3,1,2,16;3,1,2,16` | 14.464 | 11.964 | 0.349 | 0.029 | 0.037 | 1.766 | 0.148 | 0.462 | 0.172 | 19.85 | 12.576 | 0.691 | 0.055 | 0.294 | 0.088 | 0.040 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 5.020 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.102 | 0.030 | 0.014 | 0.214 | 0.238 | 0.167 |\n| Cast | `3,2,16,512` | `3,2,16,512` | 2.908 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.250 | 0.030 | 0.024 | 0.690 | 0.111 | 0.144 |\n| SparseFlashAttention | `1,5,8,512;1,16,1,512;1,16,1,512;1,5,1,8;;1;1;1,5,8,64;1,16,1,64;` | `1,5,8,512;1,1,5,8;1,1,5,8` | 13.144 | 10.855 | 0.580 | 0.053 | 0.068 | 2.859 | 0.263 | 0.588 | 0.301 | 9.91 | 11.305 | 0.838 | 0.074 | 0.367 | 0.093 | 0.064 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 2.076 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.012 | 0.030 | 0.030 | 0.536 | 0.261 | 0.142 |\n| Cast | `1,5,8,512` | `1,5,8,512` | 1.800 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 0.805 | 0.030 | 0.037 | 0.548 | 0.148 | 0.176 |\n| SparseFlashAttention | `2,6,64,512;2,12,1,512;2,12,1,512;2,6,1,32;;2;2;2,6,64,64;2,12,1,64;` | `2,6,64,512;2,1,6,64;2,1,6,64` | 25.344 | 16.170 | 0.214 | 0.013 | 0.018 | 1.194 | 0.074 | 0.603 | 0.092 | 61.25 | 15.634 | 1.053 | 0.067 | 0.404 | 0.189 | 0.040 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 7.016 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 5.501 | 0.091 | 0.017 | 0.040 | 0.345 | 0.272 |\n| Cast | `2,6,64,512` | `2,6,64,512` | 3.060 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.631 | 0.091 | 0.056 | 0.487 | 0.185 | 0.252 |\n| SparseFlashAttention | `2,4,32,512;2,16,1,512;2,16,1,512;2,4,1,32;;2;2;2,4,32,64;2,16,1,64;` | `2,4,32,512;2,1,4,32;2,1,4,32` | 17.464 | 14.343 | 0.351 | 0.024 | 0.033 | 1.996 | 0.139 | 0.444 | 0.169 | 26.28 | 15.547 | 1.355 | 0.087 | 0.302 | 0.101 | 0.065 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 7.245 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 4.741 | 0.045 | 0.010 | 0.044 | 0.250 | 0.241 |\n| Cast | `2,4,32,512` | `2,4,32,512` | 2.880 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.326 | 0.045 | 0.034 | 0.629 | 0.138 | 0.161 |\n| SparseFlashAttention | `1,6,16,512;1,6,1,512;1,6,1,512;1,6,1,8;;1;1;1,6,16,64;1,6,1,64;` | `1,6,16,512;1,1,6,16;1,1,6,16` | 14.208 | 11.637 | 0.347 | 0.030 | 0.038 | 1.703 | 0.146 | 0.522 | 0.175 | 19.66 | 12.281 | 0.691 | 0.056 | 0.334 | 0.089 | 0.037 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 5.012 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 2.202 | 0.030 | 0.014 | 0.195 | 0.210 | 0.229 |\n| Cast | `1,6,16,512` | `1,6,16,512` | 2.948 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.305 | 0.030 | 0.024 | 0.688 | 0.115 | 0.143 |\n| SparseFlashAttention | `3,8,16,512;3,32,1,512;3,32,1,512;3,8,1,64;;3;3;3,8,16,64;3,32,1,64;` | `3,8,16,512;3,1,8,16;3,1,8,16` | 22.681 | 19.928 | 0.727 | 0.036 | 0.059 | 4.066 | 0.204 | 0.538 | 0.206 | 42.17 | 20.471 | 1.366 | 0.067 | 0.434 | 0.136 | 0.068 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 6.172 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 3.778 | 0.056 | 0.015 | 0.090 | 0.260 | 0.288 |\n| Cast | `3,8,16,512` | `3,8,16,512` | 3.028 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.00 | 1.429 | 0.056 | 0.040 | 0.616 | 0.150 | 0.168 |\n\n- **Total Task Duration:** 237.832 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 20.051 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Core Time (us) | AI Core 上的平均执行耗时，基于 total_cycles 与 block dim 计算，单位 μs。 |\n| MAC Time (us) | AI Core 上 MAC（Cube 矩阵乘）单元的执行耗时，单位 μs。 |\n| MAC Ratio | MAC（Cube 矩阵乘）单元耗时占 AI Core 总耗时的比例，反映 Cube 计算密集度。 |\n| MTE1 Ratio | MTE1（L1→L0 搬运）耗时占比，反映片上数据搬运压力。 |\n| MTE2 Time (us) | MTE2（GM/外部存储→L1 搬入）耗时，单位 μs，反映从主存搬入数据的开销。 |\n| MTE2 Ratio | MTE2（GM→L1 搬入）耗时占比，比例高通常意味着算子受访存带宽限制。 |\n| Scalar Ratio | Scalar（标量）单元耗时占比，反映标量指令开销。 |\n| Fixpipe Ratio | Fixpipe（定点流水/结果搬出）耗时占比。 |\n| Cube Util (%) | Cube 单元利用率（%），越高表示矩阵乘算力被利用得越充分。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/sparse_flash_attention/profiling_results_SparseFlashAttention_20261201_224045/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 18.90052,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version8",
+              "best_version": 8,
+              "current_version": 13,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/sparse_flash_attention_version13",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/sparse_flash_attention-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      }
+    ],
+    "version": "v8"
+  },
+  "llm_rounds": 111,
+  "elapsed_seconds": 8117.089
+}

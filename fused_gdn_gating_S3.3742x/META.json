@@ -1,0 +1,18 @@
+{
+  "op": "fused_gdn_gating",
+  "speedup": 3.3741860132778405,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 15.300151999999999,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 4.534472000000001,
+    "version": "v8",
+    "status": "passed"
+  },
+  "candidate_evaluations": 9,
+  "summary": "Optimized fused_gdn_gating from 15.300us to 4.534us (3.37x speedup), all correctness tests pass. Best version = v8.\n\nRoot cause: the original tiling spread work across ALL AIV cores (blockDim=min(batch,aivNum), rowsPerIter shrunk so each core got ~1 row). For small/medium batches this is launch/preload-overhead-bound: each active core pays a fixed ~0.27us launch+constant-preload cost, so 37 cores for batch=37 cost ~15us while 1 core doing all 37 rows cost ~9.5us. More cores = slower.\n\nFix (op_host/fused_gdn_gating_tiling.cpp only, no kernel changes): sqrt-law core-count model.\n  alignedHeads = ceil(numHeads/64)*64  (vector ops mask to 64-elem units, so per-row work is ~constant for nh<=64)\n  if batch >= 2048: cores = aivNum  (memory/compute-bound, saturate DMA)\n  else: cores = round(sqrt(batch * alignedHeads * 0.02))\n  rowsPerIter = ceil(batch/cores) clamped to the UB budget (ComputeRowsPerIter)\n  blockDim = min(ceil(batch/rowsPerIter), aivNum)\n\nThe sqrt law balances per-core work (rowsPerIter*alignedHeads) against the fixed per-core overhead. K=0.02 is the sweet spot. batch=37,nh=32 -> 4 cores (rpi=10) -> ~3.0us (was 15us).\n\nExplored/rejected: (1) divisor-based rowsPerIter (v2, 11.2us) - good but kept batch=37 on 1 core; (2) cost-model threshold on rpi*nh (v3-v5) - used raw numHeads not alignedHeads, under-parallelized small-nh cases; (3) large-batch fallback to rowsConservative (v4) - no help, 4096/16384 are memory-bound and noisy; (4) K=0.03 (v9, 4.61us) - slightly worse than K=0.02.\n\nRemaining cost: large batches (16384:16.9us, 4096:10.1us) are memory/compute-bound and already use all cores; the 256 case is noisy (~6us). Further gains would need kernel-level changes (fewer transcendental ops exp/log/sigmoid, better MTE2/V overlap), which is riskier; stopped at the verified 3.37x tiling win."
+}

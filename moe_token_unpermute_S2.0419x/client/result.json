@@ -1,0 +1,368 @@
+{
+  "schema_version": "klens-client-result-v1",
+  "success": true,
+  "op_name": "moe_token_unpermute",
+  "termination_reason": "completed",
+  "summary": "Optimized moe_token_unpermute from 12.333us to 6.040us (2.04x speedup, 51% reduction), all 26 correctness cases pass.\n\nCHANGE (op_host/moe_token_unpermute_tiling.cpp, SetCoreNum only): The original tiling launched up to maxCoreNum (48) AIV cores. This op is a small-data gather/scatter (O[i]=sum_k T[S[k]]*P[i][k]); for small token counts, launching many cores adds per-core scheduling/pipeline overhead that dominates the tiny per-core work. I capped the core count with a shape-aware hybrid: usedCoreNum = min(tokensNum, tokensNum>=64 ? 16 : 8).\n\nMEASURED (ascend910_93, mean of per-op Task Duration):\n- v1 baseline (48 cores): 12.333us\n- v2 (8 cores): 6.647us\n- v3 (16 cores): 6.044us\n- v4 (hybrid 8 for <64 tokens, 16 for >=64): 6.040us  <- BEST\n- v5 (hybrid 8 for <64, 32 for >=64): 6.128us (32 cores worse for large cases due to per-core overhead)\n\nThe MoeTokenUnpermute kernel mean dropped 9.621us -> ~5.2us. Remaining time is dominated by two large memory-bound gather cases (128-token 7.5us, 256-token 7.1us, MTE2 ratio ~0.67) plus fixed Cast test-harness overhead (~2.7us, not optimizable). Further gains would require kernel-level changes to the gather loop (numerical-tolerance risk), so I stopped at the verified 2.04x win.\n\nNote: reconstructing the tiling file required the exact CANN gert::TilingContext API (GetCoreMemSize(CoreMemType::UB, uint64_t&), local TilingData + set_*() + SaveToBuffer, SetBlockDim, SetTilingKey, IMPL_OP_OPTILING registration, GetWorkspaceSizes) — captured in the skill summary.",
+  "candidate_evaluations": 8,
+  "candidate_solutions_target": 80,
+  "baseline": {
+    "duration_us": 12.332840000000001,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 6.039950000000001,
+    "version": "v4",
+    "status": "passed"
+  },
+  "speedup": 2.0418778301144873,
+  "final_verification": {
+    "requested": 5,
+    "valid": true,
+    "evaluations": [
+      {
+        "evaluation_id": "RF001",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 6.023309999999999,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v4",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 6.023309999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version7",
+              "best_version": 7,
+              "updated": true
+            },
+            "duration_ms": 0.006023309999999999,
+            "exec_time_us": 6.023309999999999,
+            "exec_time_us_legacy": 68.91659999999999,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version7",
+              "version": 7
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/moe_token_unpermute/moe_token_unpermute",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_20261130_214237.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_token_unpermute\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 26 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeTokenUnpermute | `16,64;16;8,2` | `8,64` | 3.352 | 2.280 | 0.124 | 0.055 | 0.668 | 0.274 | 0.056 |\n| Cast | `8,64` | `8,64` | 1.324 | 0.824 | 0.026 | 0.032 | 0.321 | 0.330 | 0.159 |\n| Cast | `8,64` | `8,64` | 1.212 | 0.685 | 0.026 | 0.038 | 0.414 | 0.146 | 0.192 |\n| MoeTokenUnpermute | `64,128;64;16,4` | `16,128` | 3.220 | 2.424 | 0.369 | 0.152 | 0.841 | 0.488 | 0.097 |\n| Cast | `16,128` | `16,128` | 1.480 | 0.900 | 0.030 | 0.034 | 0.246 | 0.311 | 0.162 |\n| Cast | `16,128` | `16,128` | 1.188 | 0.634 | 0.030 | 0.048 | 0.442 | 0.178 | 0.230 |\n| MoeTokenUnpermute | `64,64;64;32,2` | `32,64` | 3.252 | 2.374 | 0.361 | 0.152 | 0.885 | 0.493 | 0.205 |\n| Cast | `32,64` | `32,64` | 1.268 | 0.710 | 0.030 | 0.043 | 0.378 | 0.341 | 0.194 |\n| Cast | `32,64` | `32,64` | 1.192 | 0.607 | 0.030 | 0.050 | 0.473 | 0.190 | 0.232 |\n| MoeTokenUnpermute | `12,256;12;4,3` | `4,256` | 3.544 | 2.713 | 0.119 | 0.044 | 0.503 | 0.345 | 0.045 |\n| MoeTokenUnpermute | `8,128;8;` | `8,128` | 3.588 | 2.413 | 0.062 | 0.026 | 0.474 | 0.237 | 0.053 |\n| Cast | `8,128` | `8,128` | 1.412 | 0.871 | 0.030 | 0.035 | 0.341 | 0.287 | 0.170 |\n| Cast | `8,128` | `8,128` | 1.232 | 0.703 | 0.030 | 0.043 | 0.366 | 0.178 | 0.210 |\n| MoeTokenUnpermute | `160,256;160;20,8` | `20,256` | 6.528 | 4.829 | 0.937 | 0.194 | 0.648 | 0.558 | 0.065 |\n| Cast | `20,256` | `20,256` | 1.388 | 0.756 | 0.030 | 0.040 | 0.385 | 0.354 | 0.184 |\n| Cast | `20,256` | `20,256` | 1.288 | 0.654 | 0.030 | 0.047 | 0.514 | 0.185 | 0.213 |\n| MoeTokenUnpermute | `128,64;128;64,2` | `64,64` | 4.040 | 2.777 | 0.363 | 0.131 | 0.851 | 0.463 | 0.168 |\n| Cast | `64,64` | `64,64` | 1.452 | 0.774 | 0.030 | 0.039 | 0.267 | 0.350 | 0.179 |\n| Cast | `64,64` | `64,64` | 1.260 | 0.620 | 0.030 | 0.049 | 0.477 | 0.193 | 0.230 |\n| MoeTokenUnpermute | `512,512;512;128,4` | `128,512` | 7.492 | 5.821 | 1.246 | 0.214 | 0.825 | 0.671 | 0.190 |\n| MoeTokenUnpermute | `512,128;512;256,2` | `256,128` | 7.052 | 5.774 | 1.382 | 0.240 | 0.923 | 0.677 | 0.320 |\n| Cast | `256,128` | `256,128` | 2.492 | 1.144 | 0.030 | 0.027 | 0.519 | 0.242 | 0.126 |\n| Cast | `256,128` | `256,128` | 2.420 | 1.061 | 0.030 | 0.029 | 0.688 | 0.115 | 0.140 |\n| MoeTokenUnpermute | `30,32;30;10,3` | `10,32` | 3.692 | 2.472 | 0.197 | 0.080 | 0.701 | 0.347 | 0.071 |\n| Cast | `10,32` | `10,32` | 1.304 | 0.785 | 0.024 | 0.031 | 0.320 | 0.302 | 0.166 |\n| Cast | `10,32` | `10,32` | 1.244 | 0.699 | 0.024 | 0.035 | 0.404 | 0.160 | 0.192 |\n\n- **Total Task Duration:** 68.917 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 6.023 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_results_MoeTokenUnpermute_20261130_214237/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 6.023309999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version7",
+              "best_version": 7,
+              "current_version": 7,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version7",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_exec_time_us": null,
+            "best_version": null,
+            "deleted_count": 0,
+            "deleted_files": [],
+            "failed_count": 0,
+            "failed_files": [],
+            "message": "restored 9 file(s), deleted 0 stale file(s) from moe_token_unpermute_version4",
+            "op_name": "moe_token_unpermute",
+            "requested_version": "v4",
+            "restored_count": 9,
+            "restored_files": [
+              {
+                "bytes_written": 6356,
+                "changed": false,
+                "file_path": "op_host/moe_token_unpermute_def.cpp"
+              },
+              {
+                "bytes_written": 1949,
+                "changed": false,
+                "file_path": "op_host/moe_token_unpermute_infershape.cpp"
+              },
+              {
+                "bytes_written": 16672,
+                "changed": false,
+                "file_path": "op_host/moe_token_unpermute_tiling.cpp"
+              },
+              {
+                "bytes_written": 3329,
+                "changed": false,
+                "file_path": "op_host/moe_token_unpermute_tiling.h"
+              },
+              {
+                "bytes_written": 6515,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_moe_token_unpermute.cpp"
+              },
+              {
+                "bytes_written": 1574,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_moe_token_unpermute.h"
+              },
+              {
+                "bytes_written": 3976,
+                "changed": false,
+                "file_path": "op_kernel/moe_token_unpermute.cpp"
+              },
+              {
+                "bytes_written": 16387,
+                "changed": false,
+                "file_path": "op_kernel/moe_token_unpermute.h"
+              },
+              {
+                "bytes_written": 3317,
+                "changed": false,
+                "file_path": "op_kernel/moe_token_unpermute_common.h"
+              }
+            ],
+            "restored_version": "moe_token_unpermute_version4",
+            "success": true,
+            "version_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version4",
+            "version_info": {
+              "best_exec_time_us": 6.039950000000001,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version4",
+              "best_version": 4,
+              "current_version": 6,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version6",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            },
+            "workspace_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/moe_token_unpermute/moe_token_unpermute"
+          },
+          "tool_name": "restore_op_version"
+        }
+      },
+      {
+        "evaluation_id": "RF002",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 6.06588,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v4",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 6.023309999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version7",
+              "best_version": 7,
+              "updated": false
+            },
+            "duration_ms": 0.00606588,
+            "exec_time_us": 6.06588,
+            "exec_time_us_legacy": 69.35759999999999,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version8",
+              "version": 8
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/moe_token_unpermute/moe_token_unpermute",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_20261130_214418.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_token_unpermute\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 26 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeTokenUnpermute | `16,64;16;8,2` | `8,64` | 3.344 | 2.271 | 0.124 | 0.055 | 0.687 | 0.252 | 0.052 |\n| Cast | `8,64` | `8,64` | 1.376 | 0.844 | 0.026 | 0.031 | 0.335 | 0.279 | 0.158 |\n| Cast | `8,64` | `8,64` | 1.236 | 0.720 | 0.026 | 0.036 | 0.392 | 0.156 | 0.185 |\n| MoeTokenUnpermute | `64,128;64;16,4` | `16,128` | 3.320 | 2.426 | 0.369 | 0.152 | 0.833 | 0.492 | 0.104 |\n| Cast | `16,128` | `16,128` | 1.496 | 0.907 | 0.030 | 0.034 | 0.227 | 0.286 | 0.155 |\n| Cast | `16,128` | `16,128` | 1.164 | 0.606 | 0.030 | 0.050 | 0.409 | 0.201 | 0.236 |\n| MoeTokenUnpermute | `64,64;64;32,2` | `32,64` | 3.284 | 2.384 | 0.361 | 0.151 | 0.880 | 0.493 | 0.195 |\n| Cast | `32,64` | `32,64` | 1.300 | 0.743 | 0.030 | 0.041 | 0.346 | 0.366 | 0.208 |\n| Cast | `32,64` | `32,64` | 1.132 | 0.594 | 0.030 | 0.051 | 0.448 | 0.195 | 0.259 |\n| MoeTokenUnpermute | `12,256;12;4,3` | `4,256` | 3.668 | 2.809 | 0.116 | 0.041 | 0.492 | 0.331 | 0.046 |\n| MoeTokenUnpermute | `8,128;8;` | `8,128` | 3.668 | 2.447 | 0.063 | 0.025 | 0.465 | 0.219 | 0.050 |\n| Cast | `8,128` | `8,128` | 1.336 | 0.811 | 0.030 | 0.037 | 0.308 | 0.291 | 0.172 |\n| Cast | `8,128` | `8,128` | 1.192 | 0.692 | 0.030 | 0.044 | 0.369 | 0.166 | 0.196 |\n| MoeTokenUnpermute | `160,256;160;20,8` | `20,256` | 6.492 | 4.780 | 0.938 | 0.196 | 0.658 | 0.551 | 0.063 |\n| Cast | `20,256` | `20,256` | 1.416 | 0.770 | 0.030 | 0.039 | 0.399 | 0.332 | 0.191 |\n| Cast | `20,256` | `20,256` | 1.316 | 0.636 | 0.030 | 0.048 | 0.489 | 0.181 | 0.231 |\n| MoeTokenUnpermute | `128,64;128;64,2` | `64,64` | 4.132 | 2.791 | 0.362 | 0.130 | 0.854 | 0.458 | 0.174 |\n| Cast | `64,64` | `64,64` | 1.480 | 0.808 | 0.030 | 0.038 | 0.274 | 0.334 | 0.179 |\n| Cast | `64,64` | `64,64` | 1.232 | 0.612 | 0.030 | 0.050 | 0.474 | 0.199 | 0.231 |\n| MoeTokenUnpermute | `512,512;512;128,4` | `128,512` | 7.700 | 5.859 | 1.246 | 0.213 | 0.815 | 0.664 | 0.184 |\n| MoeTokenUnpermute | `512,128;512;256,2` | `256,128` | 7.084 | 5.754 | 1.382 | 0.240 | 0.927 | 0.677 | 0.312 |\n| Cast | `256,128` | `256,128` | 2.728 | 1.198 | 0.030 | 0.025 | 0.491 | 0.240 | 0.135 |\n| Cast | `256,128` | `256,128` | 2.312 | 0.986 | 0.030 | 0.031 | 0.662 | 0.125 | 0.152 |\n| MoeTokenUnpermute | `30,32;30;10,3` | `10,32` | 3.468 | 2.426 | 0.197 | 0.081 | 0.714 | 0.321 | 0.054 |\n| Cast | `10,32` | `10,32` | 1.296 | 0.802 | 0.024 | 0.030 | 0.335 | 0.275 | 0.164 |\n| Cast | `10,32` | `10,32` | 1.184 | 0.670 | 0.024 | 0.036 | 0.391 | 0.145 | 0.197 |\n\n- **Total Task Duration:** 69.358 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 6.066 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_results_MoeTokenUnpermute_20261130_214418/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 6.023309999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version7",
+              "best_version": 7,
+              "current_version": 8,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version8",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF003",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 6.06486,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v4",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 6.023309999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version7",
+              "best_version": 7,
+              "updated": false
+            },
+            "duration_ms": 0.00606486,
+            "exec_time_us": 6.06486,
+            "exec_time_us_legacy": 69.3966,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version9",
+              "version": 9
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/moe_token_unpermute/moe_token_unpermute",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_20261130_214555.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_token_unpermute\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 26 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeTokenUnpermute | `16,64;16;8,2` | `8,64` | 3.516 | 2.341 | 0.124 | 0.053 | 0.661 | 0.254 | 0.060 |\n| Cast | `8,64` | `8,64` | 1.348 | 0.830 | 0.026 | 0.031 | 0.329 | 0.288 | 0.167 |\n| Cast | `8,64` | `8,64` | 1.208 | 0.672 | 0.026 | 0.039 | 0.367 | 0.166 | 0.199 |\n| MoeTokenUnpermute | `64,128;64;16,4` | `16,128` | 3.384 | 2.431 | 0.369 | 0.152 | 0.831 | 0.498 | 0.094 |\n| Cast | `16,128` | `16,128` | 1.484 | 0.911 | 0.030 | 0.033 | 0.237 | 0.306 | 0.167 |\n| Cast | `16,128` | `16,128` | 1.188 | 0.647 | 0.030 | 0.048 | 0.435 | 0.180 | 0.236 |\n| MoeTokenUnpermute | `64,64;64;32,2` | `32,64` | 3.256 | 2.389 | 0.363 | 0.152 | 0.876 | 0.495 | 0.203 |\n| Cast | `32,64` | `32,64` | 1.216 | 0.694 | 0.030 | 0.044 | 0.375 | 0.351 | 0.191 |\n| Cast | `32,64` | `32,64` | 1.116 | 0.565 | 0.030 | 0.054 | 0.457 | 0.204 | 0.235 |\n| MoeTokenUnpermute | `12,256;12;4,3` | `4,256` | 3.344 | 2.574 | 0.116 | 0.045 | 0.536 | 0.351 | 0.048 |\n| MoeTokenUnpermute | `8,128;8;` | `8,128` | 3.448 | 2.336 | 0.061 | 0.027 | 0.498 | 0.247 | 0.053 |\n| Cast | `8,128` | `8,128` | 1.400 | 0.862 | 0.030 | 0.035 | 0.308 | 0.296 | 0.173 |\n| Cast | `8,128` | `8,128` | 1.260 | 0.710 | 0.030 | 0.043 | 0.339 | 0.162 | 0.210 |\n| MoeTokenUnpermute | `160,256;160;20,8` | `20,256` | 6.856 | 4.986 | 0.938 | 0.188 | 0.631 | 0.536 | 0.061 |\n| Cast | `20,256` | `20,256` | 1.440 | 0.784 | 0.030 | 0.039 | 0.417 | 0.328 | 0.178 |\n| Cast | `20,256` | `20,256` | 1.284 | 0.625 | 0.030 | 0.048 | 0.488 | 0.193 | 0.225 |\n| MoeTokenUnpermute | `128,64;128;64,2` | `64,64` | 4.104 | 2.803 | 0.362 | 0.129 | 0.875 | 0.438 | 0.171 |\n| Cast | `64,64` | `64,64` | 1.520 | 0.816 | 0.030 | 0.037 | 0.251 | 0.354 | 0.168 |\n| Cast | `64,64` | `64,64` | 1.236 | 0.601 | 0.030 | 0.050 | 0.479 | 0.189 | 0.230 |\n| MoeTokenUnpermute | `512,512;512;128,4` | `128,512` | 7.412 | 5.723 | 1.245 | 0.218 | 0.837 | 0.678 | 0.191 |\n| MoeTokenUnpermute | `512,128;512;256,2` | `256,128` | 7.160 | 5.778 | 1.380 | 0.239 | 0.925 | 0.673 | 0.316 |\n| Cast | `256,128` | `256,128` | 2.596 | 1.161 | 0.030 | 0.026 | 0.498 | 0.243 | 0.133 |\n| Cast | `256,128` | `256,128` | 2.484 | 1.069 | 0.030 | 0.029 | 0.697 | 0.112 | 0.135 |\n| MoeTokenUnpermute | `30,32;30;10,3` | `10,32` | 3.588 | 2.490 | 0.197 | 0.079 | 0.699 | 0.331 | 0.071 |\n| Cast | `10,32` | `10,32` | 1.336 | 0.806 | 0.024 | 0.030 | 0.318 | 0.292 | 0.154 |\n| Cast | `10,32` | `10,32` | 1.212 | 0.680 | 0.024 | 0.036 | 0.385 | 0.166 | 0.178 |\n\n- **Total Task Duration:** 69.397 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 6.065 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_results_MoeTokenUnpermute_20261130_214555/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 6.023309999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version7",
+              "best_version": 7,
+              "current_version": 9,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version9",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF004",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 6.010965,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v4",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 6.010965,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version10",
+              "best_version": 10,
+              "updated": true
+            },
+            "duration_ms": 0.006010965,
+            "exec_time_us": 6.010965,
+            "exec_time_us_legacy": 68.7216,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version10",
+              "version": 10
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/moe_token_unpermute/moe_token_unpermute",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_20261130_214732.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_token_unpermute\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 26 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeTokenUnpermute | `16,64;16;8,2` | `8,64` | 3.312 | 2.218 | 0.124 | 0.056 | 0.692 | 0.266 | 0.048 |\n| Cast | `8,64` | `8,64` | 1.280 | 0.785 | 0.026 | 0.033 | 0.331 | 0.306 | 0.157 |\n| Cast | `8,64` | `8,64` | 1.172 | 0.652 | 0.026 | 0.040 | 0.408 | 0.155 | 0.188 |\n| MoeTokenUnpermute | `64,128;64;16,4` | `16,128` | 3.212 | 2.397 | 0.369 | 0.154 | 0.842 | 0.487 | 0.107 |\n| Cast | `16,128` | `16,128` | 1.460 | 0.874 | 0.030 | 0.035 | 0.235 | 0.311 | 0.159 |\n| Cast | `16,128` | `16,128` | 1.164 | 0.603 | 0.030 | 0.051 | 0.414 | 0.200 | 0.228 |\n| MoeTokenUnpermute | `64,64;64;32,2` | `32,64` | 3.292 | 2.395 | 0.363 | 0.152 | 0.877 | 0.491 | 0.201 |\n| Cast | `32,64` | `32,64` | 1.352 | 0.777 | 0.030 | 0.039 | 0.396 | 0.330 | 0.192 |\n| Cast | `32,64` | `32,64` | 1.160 | 0.584 | 0.030 | 0.052 | 0.435 | 0.203 | 0.257 |\n| MoeTokenUnpermute | `12,256;12;4,3` | `4,256` | 3.624 | 2.750 | 0.117 | 0.043 | 0.506 | 0.342 | 0.046 |\n| MoeTokenUnpermute | `8,128;8;` | `8,128` | 3.580 | 2.289 | 0.063 | 0.028 | 0.508 | 0.228 | 0.053 |\n| Cast | `8,128` | `8,128` | 1.332 | 0.816 | 0.030 | 0.037 | 0.313 | 0.306 | 0.176 |\n| Cast | `8,128` | `8,128` | 1.196 | 0.681 | 0.030 | 0.044 | 0.380 | 0.178 | 0.208 |\n| MoeTokenUnpermute | `160,256;160;20,8` | `20,256` | 6.516 | 4.760 | 0.938 | 0.197 | 0.658 | 0.558 | 0.064 |\n| Cast | `20,256` | `20,256` | 1.424 | 0.764 | 0.030 | 0.040 | 0.400 | 0.334 | 0.189 |\n| Cast | `20,256` | `20,256` | 1.304 | 0.682 | 0.030 | 0.045 | 0.534 | 0.170 | 0.212 |\n| MoeTokenUnpermute | `128,64;128;64,2` | `64,64` | 4.048 | 2.781 | 0.362 | 0.130 | 0.862 | 0.449 | 0.173 |\n| Cast | `64,64` | `64,64` | 1.476 | 0.785 | 0.030 | 0.039 | 0.276 | 0.338 | 0.192 |\n| Cast | `64,64` | `64,64` | 1.260 | 0.629 | 0.030 | 0.048 | 0.475 | 0.191 | 0.236 |\n| MoeTokenUnpermute | `512,512;512;128,4` | `128,512` | 7.508 | 5.912 | 1.246 | 0.211 | 0.814 | 0.662 | 0.186 |\n| MoeTokenUnpermute | `512,128;512;256,2` | `256,128` | 7.160 | 5.788 | 1.383 | 0.239 | 0.929 | 0.670 | 0.313 |\n| Cast | `256,128` | `256,128` | 2.560 | 1.160 | 0.030 | 0.026 | 0.516 | 0.244 | 0.130 |\n| Cast | `256,128` | `256,128` | 2.344 | 1.025 | 0.030 | 0.030 | 0.668 | 0.123 | 0.151 |\n| MoeTokenUnpermute | `30,32;30;10,3` | `10,32` | 3.504 | 2.448 | 0.197 | 0.080 | 0.721 | 0.337 | 0.058 |\n| Cast | `10,32` | `10,32` | 1.320 | 0.792 | 0.024 | 0.031 | 0.332 | 0.292 | 0.167 |\n| Cast | `10,32` | `10,32` | 1.160 | 0.650 | 0.024 | 0.038 | 0.395 | 0.153 | 0.204 |\n\n- **Total Task Duration:** 68.722 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 6.011 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_results_MoeTokenUnpermute_20261130_214732/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 6.010965,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version10",
+              "best_version": 10,
+              "current_version": 10,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version10",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF005",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 6.096427500000001,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v4",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 6.010965,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version10",
+              "best_version": 10,
+              "updated": false
+            },
+            "duration_ms": 0.0060964275,
+            "exec_time_us": 6.096427500000001,
+            "exec_time_us_legacy": 69.717,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version11",
+              "version": 11
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/moe_token_unpermute/moe_token_unpermute",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_20261130_214909.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_token_unpermute\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 26 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeTokenUnpermute | `16,64;16;8,2` | `8,64` | 3.532 | 2.404 | 0.124 | 0.052 | 0.639 | 0.253 | 0.060 |\n| Cast | `8,64` | `8,64` | 1.348 | 0.825 | 0.026 | 0.032 | 0.310 | 0.276 | 0.177 |\n| Cast | `8,64` | `8,64` | 1.268 | 0.734 | 0.026 | 0.035 | 0.376 | 0.167 | 0.200 |\n| MoeTokenUnpermute | `64,128;64;16,4` | `16,128` | 3.424 | 2.451 | 0.369 | 0.151 | 0.825 | 0.495 | 0.093 |\n| Cast | `16,128` | `16,128` | 1.516 | 0.934 | 0.030 | 0.032 | 0.240 | 0.298 | 0.160 |\n| Cast | `16,128` | `16,128` | 1.192 | 0.624 | 0.030 | 0.049 | 0.416 | 0.187 | 0.242 |\n| MoeTokenUnpermute | `64,64;64;32,2` | `32,64` | 3.360 | 2.391 | 0.364 | 0.152 | 0.877 | 0.493 | 0.195 |\n| Cast | `32,64` | `32,64` | 1.280 | 0.737 | 0.030 | 0.041 | 0.340 | 0.396 | 0.186 |\n| Cast | `32,64` | `32,64` | 1.108 | 0.577 | 0.030 | 0.053 | 0.464 | 0.204 | 0.233 |\n| MoeTokenUnpermute | `12,256;12;4,3` | `4,256` | 3.500 | 2.630 | 0.116 | 0.044 | 0.519 | 0.356 | 0.047 |\n| MoeTokenUnpermute | `8,128;8;` | `8,128` | 3.416 | 2.333 | 0.061 | 0.026 | 0.480 | 0.242 | 0.055 |\n| Cast | `8,128` | `8,128` | 1.372 | 0.864 | 0.030 | 0.035 | 0.296 | 0.319 | 0.165 |\n| Cast | `8,128` | `8,128` | 1.216 | 0.696 | 0.030 | 0.043 | 0.364 | 0.168 | 0.204 |\n| MoeTokenUnpermute | `160,256;160;20,8` | `20,256` | 6.836 | 5.001 | 0.938 | 0.188 | 0.632 | 0.533 | 0.062 |\n| Cast | `20,256` | `20,256` | 1.496 | 0.808 | 0.030 | 0.038 | 0.374 | 0.381 | 0.169 |\n| Cast | `20,256` | `20,256` | 1.316 | 0.636 | 0.030 | 0.048 | 0.493 | 0.190 | 0.218 |\n| MoeTokenUnpermute | `128,64;128;64,2` | `64,64` | 4.092 | 2.828 | 0.362 | 0.128 | 0.855 | 0.457 | 0.168 |\n| Cast | `64,64` | `64,64` | 1.452 | 0.793 | 0.030 | 0.038 | 0.279 | 0.329 | 0.179 |\n| Cast | `64,64` | `64,64` | 1.244 | 0.610 | 0.030 | 0.050 | 0.475 | 0.195 | 0.231 |\n| MoeTokenUnpermute | `512,512;512;128,4` | `128,512` | 7.504 | 5.805 | 1.245 | 0.215 | 0.832 | 0.670 | 0.186 |\n| MoeTokenUnpermute | `512,128;512;256,2` | `256,128` | 7.140 | 5.765 | 1.382 | 0.240 | 0.927 | 0.672 | 0.319 |\n| Cast | `256,128` | `256,128` | 2.640 | 1.172 | 0.030 | 0.026 | 0.498 | 0.246 | 0.133 |\n| Cast | `256,128` | `256,128` | 2.340 | 0.996 | 0.030 | 0.031 | 0.660 | 0.124 | 0.156 |\n| MoeTokenUnpermute | `30,32;30;10,3` | `10,32` | 3.572 | 2.531 | 0.198 | 0.078 | 0.693 | 0.326 | 0.063 |\n| Cast | `10,32` | `10,32` | 1.312 | 0.818 | 0.024 | 0.030 | 0.336 | 0.295 | 0.163 |\n| Cast | `10,32` | `10,32` | 1.240 | 0.728 | 0.024 | 0.034 | 0.409 | 0.156 | 0.183 |\n\n- **Total Task Duration:** 69.717 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 6.096 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |\n",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/profiling/moe_token_unpermute/profiling_results_MoeTokenUnpermute_20261130_214909/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 6.010965,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version10",
+              "best_version": 10,
+              "current_version": 11,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup/moe_token_unpermute_version11",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/moe_token_unpermute-SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      }
+    ],
+    "version": "v4"
+  },
+  "llm_rounds": 129,
+  "elapsed_seconds": 14548.715
+}

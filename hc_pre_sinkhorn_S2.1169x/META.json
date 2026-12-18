@@ -1,0 +1,18 @@
+{
+  "op": "hc_pre_sinkhorn",
+  "speedup": 2.1169012253388373,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 16.282675,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 7.691749999999999,
+    "version": "v3",
+    "status": "passed"
+  },
+  "candidate_evaluations": 7,
+  "summary": "Optimized hc_pre_sinkhorn from 16.28us to 7.69us (2.12x speedup), correctness verified on all 8 frozen test cases.\n\nDIAGNOSIS: The original vectorized kernel (TQue double-buffering + SoftmaxFP32Perf/ReduceSumARAPerf/DivABABrcInline helpers) was barrier-bound, not compute-bound. Profiling showed Vec Ratio only 3.3% (vector unit mostly idle), Scalar 25%, MTE2 14%, MTE3 2.3% -> ~55% of AIV time was idle/barrier stalls. The dominant source was the Sinkhorn loop (iterTimes-1 = 19 iterations on a tiny 4x4 comb matrix) which issued many explicit PipeBarrier<PIPE_V>() calls: 1 before the initial column-normalize + 2 per iteration (after each row-norm and col-norm) = 39 redundant full-pipe drains per row.\n\nOPTIMIZATION (op_kernel/hc_pre_sinkhorn_perf.h): Removed the redundant explicit PipeBarrier<PIPE_V>() calls in the Sinkhorn section. The V (vector) pipe is in-order, so intra-pipe data dependencies (LastDimReduceSumPerf -> Adds -> DivABLastDimBrcInline -> ReduceSumARAPerf -> Adds -> DivABABrcInline) are already guaranteed by hardware ordering; the explicit barriers only forced unnecessary drains. Kept the one barrier after Muls (before AddBAFirstDimBrcInline) and all MTE2_V / MTE3 cross-pipe event flags, which are genuine cross-pipe dependencies.\n\nRESULT: 16.28us -> 7.69us (2.12x). Per-case: bs=1/d=4096 13.5->7.04us, bs=1/d=7168 14.7->7.70us, bs=8/d=7168 18.2->9.18us. The profile confirms the mechanism: Vec Ratio rose from 3.3% to ~65% (vector unit now busy), Scalar ~55%, MTE2 ~18%, MTE3 ~8%.\n\nNOTES / remaining headroom: The kernel is now vector-compute-bound (x->y bf16 transform + the 19-iteration Sinkhorn). The Sinkhorn still issues ~120 small (16-element) vector ops whose per-op scalar setup/latency is a large share of the remaining time; reducing that op count (e.g. folding add-eps into the reduce, or a lower-latency broadcast-div) would be the next lever, but it requires editing the base.h helper functions (not fully visible via the truncated file view) and careful cross-pipe dependency analysis, so I stopped at the safe, verified 2.12x win rather than risk a correctness regression."
+}

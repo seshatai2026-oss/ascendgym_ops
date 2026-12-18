@@ -1,0 +1,18 @@
+{
+  "op": "mla_prolog",
+  "speedup": 1.6707715311120832,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 58.125616666666666,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 34.78968583333332,
+    "version": "v5",
+    "status": "passed"
+  },
+  "candidate_evaluations": 5,
+  "summary": "mla_prolog 优化完成，1.67x 加速（58.125us → 34.790us），10 个用例全部通过 golden-compare。\n\n【核心优化】op_host/mla_prolog_tiling.cpp 的 FillMatmul2Tiling：基线中 mm2 GEMM（weight_dkv_kr, N=576）因 CalcSingleCoreN 按 BLOCK_SIZE 对齐到 64 只用 9 核，而 mm1/mm3 用 24 核，造成严重负载不均，mm2 串行化拖慢整条 pipeline（基线 MTE2 Ratio 0.81，memory-bound）。修改为：当 aicNum>=18 时 singlecoreHeadSizeCkvKr=32（BF16 的 BLOCK_SIZE/2），mm2BlockNum=CeilDiv(576,32)=18 核。576 可被 32 整除，18 核是最大干净并行度（24 核会得 24 元素/核，非 16 宽 BF16 block 的倍数）。用 CeilDiv 而非截断除法保证其它 shape 安全。\n\n【效果】MlaProlog kernel 37us→25us，瓶颈从 memory-bound（MTE2 0.81）转为 scalar-bound（Scalar Ratio 0.55, MTE2 0.11-0.25, Cube Util 86-88%）。多次 profiling 验证稳定（34.79/35.84us）。\n\n【失败尝试与教训】借鉴 moe_token_unpermute reference 把 mm1/mm3 核数 24→16 减少并行度 → 65.3us 更差。该 reference 是小 gather 算子（减核降低同步开销），但 mla_prolog 是 memory-bound 大 GEMM，需要最大并行度饱和 HBM，方向相反。已回退。\n\n【剩余瓶颈】scalar-bound（RMSNorm sum-of-squares 归约、ROPE GatherMask/Mul/Add、INT64 scatter 索引算术），属算法固有，进一步需深入 kernel 级 scalar 路径改写，风险高收益低，故停止。"
+}

@@ -1,0 +1,18 @@
+{
+  "op": "interleave_rope",
+  "speedup": 2.3491642703946387,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 37.03239000000001,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 15.764069999999998,
+    "version": "v7",
+    "status": "passed"
+  },
+  "candidate_evaluations": 11,
+  "summary": "Optimized interleave_rope from 37.032us to 15.764us (2.35x speedup), all 10 golden cases PASS.\n\nKey change (op_host/interleave_rope_tiling.cpp, DoOpTiling + GetTilingKey): size-aware core capping. The original tiling launched up to coreNum(48) cores for every shape, so tiny shapes (e.g. 32,1,1,64 = 2048 elems) had 48 cores each doing trivial work -> launch/scheduling overhead dominated (13.1us, SLOWER than 32,1,32,64 at 10.9us). Fix: for cosS==1 (B11D path) cap effCoreNum = totalElements/4096 (min 1); for tiny shapes (totalElements<8192) use max parallelism (batchsPerBlock=1, numBlocks=B) to hide latency. For cosS==S (SplitS path) keep all cores (bandwidth-bound). GetTilingKey must match: cosS==1 -> B11D_TILINGKEY(2000), else BN1D_TILINGKEY(4000=SplitS kernel); mismatch caused 'BinaryGetFunctionByEntry failed, funcEntry=0'.\n\nSecondary: SplitS ubFactor 32->64 (halve loop iters, UB 196KB<256KB); B11D chunkSize min(NS,32)->min(NS,64) (fewer GatherMask/DataCopy round-trips). chunkSize=NS broke correctness (inf/nan on 32,1,128,64) -> UB/kernel limit, so capped at 64.\n\nResult: B11D cases dropped ~5-6x (32,1,64,64: 35.4->6.1; 32,1,128,64: 40.3->6.9; 32,1,1,64: 13.1->5.1). The 2 Cast ops per case are fixed harness overhead (present in baseline too). Remaining SplitS cases (64,1,1024,64=45.3us, 32,1,512,64=23.6us) are HBM-bandwidth-bound (MTE2~0.62, near peak) and dominate the remaining sum; further gains need a deep RoPE workspace/pipeline rewrite (risky). Best=v7 (15.764us)."
+}

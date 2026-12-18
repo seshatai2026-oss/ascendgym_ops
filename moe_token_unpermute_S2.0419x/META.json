@@ -1,0 +1,18 @@
+{
+  "op": "moe_token_unpermute",
+  "speedup": 2.0418778301144873,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 12.332840000000001,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 6.039950000000001,
+    "version": "v4",
+    "status": "passed"
+  },
+  "candidate_evaluations": 8,
+  "summary": "Optimized moe_token_unpermute from 12.333us to 6.040us (2.04x speedup, 51% reduction), all 26 correctness cases pass.\n\nCHANGE (op_host/moe_token_unpermute_tiling.cpp, SetCoreNum only): The original tiling launched up to maxCoreNum (48) AIV cores. This op is a small-data gather/scatter (O[i]=sum_k T[S[k]]*P[i][k]); for small token counts, launching many cores adds per-core scheduling/pipeline overhead that dominates the tiny per-core work. I capped the core count with a shape-aware hybrid: usedCoreNum = min(tokensNum, tokensNum>=64 ? 16 : 8).\n\nMEASURED (ascend910_93, mean of per-op Task Duration):\n- v1 baseline (48 cores): 12.333us\n- v2 (8 cores): 6.647us\n- v3 (16 cores): 6.044us\n- v4 (hybrid 8 for <64 tokens, 16 for >=64): 6.040us  <- BEST\n- v5 (hybrid 8 for <64, 32 for >=64): 6.128us (32 cores worse for large cases due to per-core overhead)\n\nThe MoeTokenUnpermute kernel mean dropped 9.621us -> ~5.2us. Remaining time is dominated by two large memory-bound gather cases (128-token 7.5us, 256-token 7.1us, MTE2 ratio ~0.67) plus fixed Cast test-harness overhead (~2.7us, not optimizable). Further gains would require kernel-level changes to the gather loop (numerical-tolerance risk), so I stopped at the verified 2.04x win.\n\nNote: reconstructing the tiling file required the exact CANN gert::TilingContext API (GetCoreMemSize(CoreMemType::UB, uint64_t&), local TilingData + set_*() + SaveToBuffer, SetBlockDim, SetTilingKey, IMPL_OP_OPTILING registration, GetWorkspaceSizes) — captured in the skill summary."
+}

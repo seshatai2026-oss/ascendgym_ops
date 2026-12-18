@@ -1,0 +1,17 @@
+{"evaluation_id": "E0000", "evaluation_kind": "baseline", "status": "passed", "duration_us": 37.03239000000001, "version": "v1", "correctness_passed": true}
+{"evaluation_id": "E0001", "evaluation_kind": "candidate", "status": "passed", "duration_us": 37.78776, "version": "v2", "correctness_passed": true}
+{"evaluation_id": "E0002", "evaluation_kind": "candidate", "status": "compile_failed", "duration_us": null, "version": "v2", "correctness_passed": false}
+{"evaluation_id": "E0003", "evaluation_kind": "candidate", "status": "compile_failed", "duration_us": null, "version": "v2", "correctness_passed": false}
+{"evaluation_id": "E0004", "evaluation_kind": "candidate", "status": "compile_failed", "duration_us": null, "version": "v2", "correctness_passed": false}
+{"evaluation_id": "E0005", "evaluation_kind": "candidate", "status": "test_mismatch", "duration_us": null, "version": "v2", "correctness_passed": false}
+{"evaluation_id": "E0006", "evaluation_kind": "candidate", "status": "passed", "duration_us": 17.03619, "version": "v3", "correctness_passed": true}
+{"evaluation_id": "E0007", "evaluation_kind": "candidate", "status": "passed", "duration_us": 15.92273, "version": "v4", "correctness_passed": true}
+{"evaluation_id": "E0008", "evaluation_kind": "candidate", "status": "passed", "duration_us": 15.909719999999998, "version": "v5", "correctness_passed": true}
+{"evaluation_id": "E0009", "evaluation_kind": "candidate", "status": "test_mismatch", "duration_us": null, "version": "v5", "correctness_passed": false}
+{"evaluation_id": "E0010", "evaluation_kind": "candidate", "status": "passed", "duration_us": 15.859929999999999, "version": "v6", "correctness_passed": true}
+{"evaluation_id": "E0011", "evaluation_kind": "candidate", "status": "passed", "duration_us": 15.764069999999998, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "RF001", "evaluation_kind": "final", "status": "passed", "duration_us": 15.70271, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "RF002", "evaluation_kind": "final", "status": "passed", "duration_us": 15.708380000000002, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "RF003", "evaluation_kind": "final", "status": "passed", "duration_us": 15.730729999999998, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "RF004", "evaluation_kind": "final", "status": "passed", "duration_us": 15.723530000000004, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "RF005", "evaluation_kind": "final", "status": "passed", "duration_us": 15.86314, "version": "v7", "correctness_passed": true}

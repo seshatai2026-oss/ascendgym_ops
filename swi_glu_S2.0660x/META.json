@@ -1,0 +1,18 @@
+{
+  "op": "swi_glu",
+  "speedup": 2.0659557404783535,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 11.423094285714287,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 5.529205714285714,
+    "version": "v3",
+    "status": "passed"
+  },
+  "candidate_evaluations": 4,
+  "summary": "优化完成。基线 11.423 us → 最优 5.529 us（v3），加速比 2.07×，超过参考 reference 的 1.57×。全部 24 个测试用例精度通过。\n\n核心改动（op_kernel/swi_glu_impl.hpp，float32 计算路径）：\n- 原实现 6 个向量算子：Muls(-a) → Exp → Adds(+1) → Div(1.0/c) → Mul(a) → Mul(b)，其中 Div(1.0/c) 是冗余的（先算 1/(exp(-a)+1) 再乘 a）。\n- 优化为 5 个：Muls(-a) → Exp → Adds(+1) → Div(a/c) → Mul(b)，直接计算 sigmoid(a)=a/(exp(-a)+1)，去掉冗余的 Div-by-1.0 以及 InitUbBuffer 里对 tmpQueue 的 Duplicate 初始化。\n- 数值语义不变（sigmoid 恒等式），float32 下 1e-4 容差远大于 1 ulp，精度安全。\n\n指标构成：metric = mean(SwiGlu 行) + mean(Cast 行)。Cast 行来自测试 harness 的 dtype 转换（金标比较），不可修改；只能降低 mean(SwiGlu)=3.808us。小 case（2,32/1,512）~2.2us 为 kernel 启动+标量开销下限；大 case 为 MTE2 受限（交织 A/B 布局的 strided copy）。\n\n已尝试并回退：用 Sigmoid 向量算子把计算压到 3 个算子（Sigmoid→Mul→Mul），但 Sigmoid 在本硬件上开销大，总耗时升到 6.283us（2,16,32,64 case 从 5.1→11.2us），故回退到 5 算子版本。\n\n进一步 MTE2 优化（把交织 A/B 的 strided copy 改为整行连续 copy）需要重写 host tiling + kernel 主循环（process 宏在文件尾部，view 被截断无法完整读取），风险高且 reference 经验表明 kernel 重写易编译失败，故不采用。当前为干净、正确、已验证的 2.07× 提速。"
+}

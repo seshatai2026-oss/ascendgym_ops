@@ -1,0 +1,18 @@
+{
+  "op": "add_rms_norm",
+  "speedup": 1.6070300787196885,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 17.839434285714287,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 11.10087142857143,
+    "version": "v3",
+    "status": "passed"
+  },
+  "candidate_evaluations": 2,
+  "summary": "Reduced add_rms_norm metric (sum of per-op mean Task Duration) from 17.839us to 11.101us (1.607x speedup, -37.8%).\n\nChange: BUFFER_NUM 1->3 in op_kernel/add_rms_norm_base.h (double/triple buffering). The main KernelAddRmsNorm kernel was latency-bound (Vec Ratio only 3-4%, high AIV Scalar ratio) with no MTE2/V overlap at BUFFER_NUM=1; buffering lets copy-in overlap compute. AddRmsNorm kernel mean dropped 13.39us -> 8.86us. BUFFER_NUM=2 and =3 are near-identical (~11.1us); the win is 1->2.\n\nAll 10 frozen test cases pass correctness.\n\nRemaining floor (not safely reducible): (1) Cast ops ~2.25us mean come from the frozen harness dtype handling, not the operator; (2) two AddRmsNorm outliers (2,16,32,64 @16.2us and 2,64,128 @17.4us) are tiling/mode-selection issues (bad block_factor/row_factor for 4D and small numRow) in add_rms_norm_tiling.cpp, which is truncated beyond the ~6KB view limit and cannot be safely edited because the fix tool does full-file replacement (a partial write truncates the file and breaks the build, verified via probe). The other kernel logic files are similarly truncated."
+}

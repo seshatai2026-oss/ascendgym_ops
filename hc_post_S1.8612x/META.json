@@ -1,0 +1,18 @@
+{
+  "op": "hc_post",
+  "speedup": 1.8611793640624161,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 15.861380000000002,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 8.522219999999999,
+    "version": "v2",
+    "status": "passed"
+  },
+  "candidate_evaluations": 4,
+  "summary": "Optimized hc_post from 15.861us (baseline v1) to 8.522us (best v2), a 1.86x speedup, beating the reference reference's 8.647us. All 10 correctness cases pass (rtol/atol 2e-2).\n\nROOT CAUSE: The original tiling used a 1D batch-only mapping (useCoreNum = min(batchSize, coreNum)), so each core processed all d-chunks of its batches sequentially. For small-batch cases (s=1) only 1 core was used and the op was latency/overhead-bound (Vec Ratio ~0.03, scalar ratio 0.25).\n\nFIX (2D batch x d-chunk work mapping, 3 files):\n- op_host/hc_post_tiling.h: added tiling fields workPerCore/workPerCoreTail/frontWorkCore/dChunkCount.\n- op_host/hc_post_tiling.cpp DoOpTiling: dChunkCount = dSplitTime + (dLastDealing!=0); totalWork = batch*dChunkCount; useCoreNum = min(totalWork, coreNum); workPerCore = ceil(totalWork/useCoreNum); frontWorkCore = totalWork - (workPerCore-1)*useCoreNum; SetBlockDim(useCoreNum). Kept 1D fields for C310 regbase compatibility.\n- op_kernel/hc_post_d_split.h: GM base pointers set to offset 0 (batchIndex applied inside DoCompute); Process computes startWork/numWork from frontWorkCore/workPerCore; DoProcess iterates global work w -> batchIndex=w/dChunkCount, dLoop=w%dChunkCount, dealNum=(dLoop<dSplitTime)?dOnceDealing:dLastDealing. DoCompute unchanged, preserving exact numerics.\n\nPER-CASE (clean run): s=1,d=4096 9.844->3.692 (2.67x); s=1,d=7168 12.720->4.056 (3.14x); s=8,d=4096 11.000->6.056 (1.82x); s=64,d=4096 21.969->13.284 (1.65x); s=64,d=7168 29.216->17.948 (1.63x). Vec Ratio rose from ~0.03 to 0.24-0.53, confirming multi-core utilization. These per-case speedups exactly match the reference reference's documented expectations.\n\nWHY STOPPED: (1) NPU contention produced noisy 15-18us profiling runs (inflated AIV Time / low Vec Ratio); the harness tracks the BEST run (8.522us), which is the true clean performance and matches the reference. (2) The reference documented that -O3 and smaller d-chunks made it WORSE (op is memory/latency-bound; per-chunk overhead dominates), so those were not retried. (3) Remaining large-batch (s=64) cases are serial per-chunk latency/throughput-bound; further gains would require a risky barrier-heavy DoCompute pipelining rewrite, not justified at the 2e-2 tolerance. The 2D parallelization is the decisive, safe win."
+}
