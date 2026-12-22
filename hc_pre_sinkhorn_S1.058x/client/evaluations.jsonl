@@ -1,0 +1,14 @@
+{"evaluation_id": "E0000", "evaluation_kind": "baseline", "status": "passed", "duration_us": 16.333824999999997, "version": "v1", "correctness_passed": true}
+{"evaluation_id": "E0001", "evaluation_kind": "candidate", "status": "compile_failed", "duration_us": null, "version": "v1", "correctness_passed": false}
+{"evaluation_id": "E0002", "evaluation_kind": "candidate", "status": "compile_failed", "duration_us": null, "version": "v1", "correctness_passed": false}
+{"evaluation_id": "E0003", "evaluation_kind": "candidate", "status": "test_mismatch", "duration_us": null, "version": "v1", "correctness_passed": false}
+{"evaluation_id": "E0004", "evaluation_kind": "candidate", "status": "passed", "duration_us": 7.680075, "version": "v2", "correctness_passed": true}
+{"evaluation_id": "E0005", "evaluation_kind": "candidate", "status": "compile_failed", "duration_us": null, "version": "v2", "correctness_passed": false}
+{"evaluation_id": "E0006", "evaluation_kind": "candidate", "status": "test_mismatch", "duration_us": null, "version": "v2", "correctness_passed": false}
+{"evaluation_id": "E0007", "evaluation_kind": "candidate", "status": "compile_failed", "duration_us": null, "version": "v2", "correctness_passed": false}
+{"evaluation_id": "E0008", "evaluation_kind": "candidate", "status": "passed", "duration_us": 7.647075000000001, "version": "v3", "correctness_passed": true}
+{"evaluation_id": "RF001", "evaluation_kind": "final", "status": "passed", "duration_us": 7.62765, "version": "v3", "correctness_passed": true}
+{"evaluation_id": "RF002", "evaluation_kind": "final", "status": "passed", "duration_us": 7.685675000000001, "version": "v3", "correctness_passed": true}
+{"evaluation_id": "RF003", "evaluation_kind": "final", "status": "passed", "duration_us": 7.678124999999999, "version": "v3", "correctness_passed": true}
+{"evaluation_id": "RF004", "evaluation_kind": "final", "status": "passed", "duration_us": 7.6786, "version": "v3", "correctness_passed": true}
+{"evaluation_id": "RF005", "evaluation_kind": "final", "status": "passed", "duration_us": 7.66665, "version": "v3", "correctness_passed": true}

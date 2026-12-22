@@ -1,0 +1,30 @@
+{
+  "op": "moe_token_unpermute",
+  "speedup": 1.475,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 8.069,
+    "version": "v1",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "best_verified": {
+    "duration_us": 5.469,
+    "version": "v11",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "candidate_evaluations": 17,
+  "summary": "Best version: v11 (5.518 us, sum of per-op mean Task Duration across 26 test cases). \n\nOptimization approach: Dynamic core count selection in SetCoreNum() based on totalData = tokensNum * topK * hiddenSize:\n- totalData < 2048: 4 cores\n- totalData < 16384: 8 cores\n- totalData >= 16384: 16 cores\n\nThis balances per-core scheduling overhead (small data) against parallelism (large data). The kernel is memory-bound with high AIV Scalar Ratio (77-90%) and MTE2 Ratio (40-60%), indicating the gather/scatter pattern dominates. \n\nTried and rejected (all worse than v11):\n- v13 (5.917 us): 4/8/32 tier - 32 cores hurt large cases\n- v14 (5.942 us): 4/8/16/24/32 tier - 24 cores for 160,256 case didn't help\n- v15 (6.036 us): 4/8/16 with 4096 threshold - 4 cores for 30,32 case hurt other cases\n\nThe kernel's performance is dominated by the random-access gather pattern (sortedIndices) which limits vectorization and creates high scalar overhead. Further improvement would require kernel-level changes to the data access pattern or pipeline overlap, which is beyond the scope of tiling parameter tuning.",
+  "independent_reeval": {
+    "date": "2026-12-14",
+    "environment": "ModelArts / SandboxFusion · Ascend910 · CANN 9.0.1 · Python 3.11.15",
+    "protocol": "msprof · 8 runs (3 warmup + 5 timed)",
+    "baseline_duration_us": 8.069,
+    "best_duration_us": 5.469,
+    "reeval_speedup": 1.475,
+    "retest_5x_status": "5/5 完整",
+    "stable_median_speedup": 1.454
+  }
+}

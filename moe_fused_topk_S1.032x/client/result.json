@@ -1,0 +1,368 @@
+{
+  "schema_version": "klens-client-result-v1",
+  "success": true,
+  "op_name": "moe_fused_topk",
+  "termination_reason": "completed",
+  "summary": "Optimized moe_fused_topk from 15.217us to 9.634us (1.58x speedup, 37% reduction), all 30 correctness cases pass.\n\nCHANGE (op_host/moe_fused_topk_tiling.cpp, GetUsedCore only): The original tiling launched up to coreNum (48) AIV cores for any batch>48. This op is a small-data sigmoid+grouped-topk; launching many cores adds per-core scheduling/pipeline/GM-contention overhead that dominates the tiny per-core work. I made the core count shape-aware based on secondDim (expert count): secondDim<=4 -> 8 cores, <=8 -> 16, <=32 -> 32, >32 -> 48 (capped at coreNum). Small secondDim (little per-batch work) uses fewer cores to amortize per-core overhead; large secondDim (more per-batch work) uses more cores for parallelism.\n\nMEASURED (ascend910_93, mean of per-op Task Duration, MoeFusedTopk + 2 fixed Cast harness ops):\n- v1 baseline (48 cores for large batch): 15.217us\n- v2 (16 cores for all large): 12.608us\n- v3 (sd<=64->16, sd>64->48): 10.504us\n- v4 (sd<=4->8, sd<=32->16, sd<=64->32, sd>64->48): 10.190us\n- v5 (sd<=4->8, sd<=8->16, sd<=64->32, sd>64->48): 9.658us\n- v6 (sd<=4->8, sd<=8->16, sd<=32->32, sd>64->48): 9.634us  <- BEST\n- v7 (sd<=64->16, sd>64->32): 10.812us (worse, fewer cores hurt large cases)\n- v8 (sd<=32->32, sd>32->48): 9.708us (tied with v6 within noise)\n\nPer-case MoeFusedTopk (v1 -> v6): 256,128: 29.96->24.32; 128,64: 20.30->13.26; 64,32: 23.27->9.95; 32,8: 13.34->6.99; 16,4: 6.56->5.07; 8,2: 5.66->3.69; 4,2: 5.18->3.38.\n\nThe Cast ops (~2.2us mean) are fixed test-harness overhead (not part of this op, not optimizable). Remaining MoeFusedTopk time is dominated by the per-batch sort/topk work and a GM workspace round-trip (CopyToWorkspace->CopyFromWorkspace, ~30% of AIV time). Eliminating that round-trip would give further gains, but it requires kernel-level surgery (the kernel.h is truncated on read, so Process/CopyOut are not fully visible) and carries correctness risk, so I stopped at the verified 1.58x tiling-level win.",
+  "candidate_evaluations": 8,
+  "candidate_solutions_target": 80,
+  "baseline": {
+    "duration_us": 15.217129999999997,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 9.634220000000003,
+    "version": "v6",
+    "status": "passed"
+  },
+  "speedup": 1.5794874935386563,
+  "final_verification": {
+    "requested": 5,
+    "valid": true,
+    "evaluations": [
+      {
+        "evaluation_id": "RF001",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 9.644939999999998,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 9.634220000000003,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+              "best_version": 6,
+              "updated": false
+            },
+            "duration_ms": 0.009644939999999998,
+            "exec_time_us": 9.644939999999998,
+            "exec_time_us_legacy": 109.32580000000002,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version9",
+              "version": 9
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/moe_fused_topk/moe_fused_topk",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_20261202_152014.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_fused_topk\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeFusedTopk | `16,4;4` | `16,4;16,4` | 5.152 | 4.013 | 1.079 | 0.269 | 0.500 | 0.207 | 0.126 |\n| Cast | `16,4` | `16,4` | 1.644 | 1.150 | 0.022 | 0.020 | 0.245 | 0.242 | 0.120 |\n| Cast | `16,4` | `16,4` | 1.288 | 0.796 | 0.022 | 0.029 | 0.323 | 0.137 | 0.169 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 7.360 | 5.760 | 1.197 | 0.208 | 0.395 | 0.193 | 0.142 |\n| Cast | `32,2` | `32,2` | 1.280 | 0.750 | 0.022 | 0.029 | 0.333 | 0.261 | 0.165 |\n| Cast | `32,2` | `32,2` | 1.180 | 0.650 | 0.022 | 0.034 | 0.380 | 0.150 | 0.193 |\n| MoeFusedTopk | `8,2;2` | `8,2;8,2` | 3.784 | 2.727 | 0.533 | 0.196 | 0.647 | 0.233 | 0.102 |\n| Cast | `8,2` | `8,2` | 1.300 | 0.742 | 0.022 | 0.030 | 0.355 | 0.251 | 0.141 |\n| Cast | `8,2` | `8,2` | 1.216 | 0.661 | 0.022 | 0.034 | 0.410 | 0.145 | 0.160 |\n| MoeFusedTopk | `64,32;32` | `64,4;64,4` | 9.800 | 7.339 | 1.490 | 0.203 | 0.392 | 0.231 | 0.103 |\n| Cast | `64,4` | `64,4` | 1.304 | 0.791 | 0.024 | 0.030 | 0.326 | 0.295 | 0.160 |\n| Cast | `64,4` | `64,4` | 1.220 | 0.709 | 0.024 | 0.034 | 0.413 | 0.157 | 0.181 |\n| MoeFusedTopk | `16,4;4` | `16,1;16,1` | 5.196 | 4.095 | 1.080 | 0.264 | 0.513 | 0.243 | 0.126 |\n| Cast | `16,1` | `16,1` | 1.272 | 0.747 | 0.022 | 0.030 | 0.351 | 0.257 | 0.150 |\n| Cast | `16,1` | `16,1` | 1.160 | 0.635 | 0.022 | 0.035 | 0.389 | 0.147 | 0.179 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 7.136 | 5.412 | 1.004 | 0.186 | 0.434 | 0.278 | 0.164 |\n| Cast | `32,2` | `32,2` | 1.160 | 0.653 | 0.022 | 0.034 | 0.371 | 0.289 | 0.149 |\n| Cast | `32,2` | `32,2` | 1.104 | 0.594 | 0.022 | 0.037 | 0.419 | 0.196 | 0.165 |\n| MoeFusedTopk | `128,64;64` | `128,4;128,4` | 13.272 | 10.497 | 3.132 | 0.299 | 0.495 | 0.263 | 0.100 |\n| Cast | `128,4` | `128,4` | 1.356 | 0.822 | 0.026 | 0.032 | 0.302 | 0.313 | 0.163 |\n| Cast | `128,4` | `128,4` | 1.248 | 0.712 | 0.026 | 0.037 | 0.377 | 0.177 | 0.189 |\n| MoeFusedTopk | `8,4;4` | `8,3;8,3` | 4.072 | 2.957 | 0.577 | 0.195 | 0.502 | 0.232 | 0.090 |\n| Cast | `8,3` | `8,3` | 1.316 | 0.780 | 0.022 | 0.028 | 0.329 | 0.293 | 0.159 |\n| Cast | `8,3` | `8,3` | 1.296 | 0.755 | 0.022 | 0.030 | 0.466 | 0.136 | 0.165 |\n| MoeFusedTopk | `256,128;128` | `256,8;256,8` | 24.553 | 21.099 | 5.892 | 0.279 | 0.348 | 0.212 | 0.074 |\n| Cast | `256,8` | `256,8` | 1.400 | 0.811 | 0.030 | 0.037 | 0.340 | 0.401 | 0.185 |\n| Cast | `256,8` | `256,8` | 1.356 | 0.759 | 0.030 | 0.040 | 0.279 | 0.170 | 0.193 |\n| MoeFusedTopk | `4,2;2` | `4,1;4,1` | 3.248 | 2.507 | 0.577 | 0.230 | 0.556 | 0.213 | 0.098 |\n| Cast | `4,1` | `4,1` | 1.412 | 0.877 | 0.025 | 0.031 | 0.295 | 0.249 | 0.155 |\n| Cast | `4,1` | `4,1` | 1.240 | 0.706 | 0.025 | 0.036 | 0.350 | 0.158 | 0.187 |\n\n- **Total Task Duration:** 109.326 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 9.645 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_results_MoeFusedTopk_20261202_152014/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 9.634220000000003,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+              "best_version": 6,
+              "current_version": 9,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version9",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_exec_time_us": null,
+            "best_version": null,
+            "deleted_count": 0,
+            "deleted_files": [],
+            "failed_count": 0,
+            "failed_files": [],
+            "message": "restored 9 file(s), deleted 0 stale file(s) from moe_fused_topk_version6",
+            "op_name": "moe_fused_topk",
+            "requested_version": "v6",
+            "restored_count": 9,
+            "restored_files": [
+              {
+                "bytes_written": 3294,
+                "changed": false,
+                "file_path": "op_host/moe_fused_topk_def.cpp"
+              },
+              {
+                "bytes_written": 17047,
+                "changed": false,
+                "file_path": "op_host/moe_fused_topk_tiling.cpp"
+              },
+              {
+                "bytes_written": 2346,
+                "changed": false,
+                "file_path": "op_host/moe_fused_topk_tiling.h"
+              },
+              {
+                "bytes_written": 14074,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_moe_fused_topk.cpp"
+              },
+              {
+                "bytes_written": 3966,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_moe_fused_topk.h"
+              },
+              {
+                "bytes_written": 2353,
+                "changed": false,
+                "file_path": "op_host/op_api/moe_fused_topk.cpp"
+              },
+              {
+                "bytes_written": 1230,
+                "changed": false,
+                "file_path": "op_host/op_api/moe_fused_topk.h"
+              },
+              {
+                "bytes_written": 2899,
+                "changed": false,
+                "file_path": "op_kernel/moe_fused_topk.cpp"
+              },
+              {
+                "bytes_written": 22275,
+                "changed": false,
+                "file_path": "op_kernel/moe_fused_topk.h"
+              }
+            ],
+            "restored_version": "moe_fused_topk_version6",
+            "success": true,
+            "version_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+            "version_info": {
+              "best_exec_time_us": 9.634220000000003,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+              "best_version": 6,
+              "current_version": 8,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version8",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            },
+            "workspace_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/moe_fused_topk/moe_fused_topk"
+          },
+          "tool_name": "restore_op_version"
+        }
+      },
+      {
+        "evaluation_id": "RF002",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 9.880989999999999,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 9.634220000000003,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+              "best_version": 6,
+              "updated": false
+            },
+            "duration_ms": 0.00988099,
+            "exec_time_us": 9.880989999999999,
+            "exec_time_us_legacy": 111.5942,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version10",
+              "version": 10
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/moe_fused_topk/moe_fused_topk",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_20261202_152203.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_fused_topk\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeFusedTopk | `16,4;4` | `16,4;16,4` | 5.264 | 4.176 | 1.079 | 0.258 | 0.482 | 0.205 | 0.129 |\n| Cast | `16,4` | `16,4` | 1.624 | 1.095 | 0.022 | 0.022 | 0.251 | 0.196 | 0.115 |\n| Cast | `16,4` | `16,4` | 1.316 | 0.789 | 0.022 | 0.029 | 0.350 | 0.124 | 0.149 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 7.928 | 6.243 | 1.198 | 0.192 | 0.361 | 0.174 | 0.124 |\n| Cast | `32,2` | `32,2` | 1.268 | 0.760 | 0.022 | 0.029 | 0.352 | 0.286 | 0.160 |\n| Cast | `32,2` | `32,2` | 1.184 | 0.677 | 0.022 | 0.033 | 0.420 | 0.169 | 0.180 |\n| MoeFusedTopk | `8,2;2` | `8,2;8,2` | 3.744 | 2.670 | 0.533 | 0.200 | 0.667 | 0.214 | 0.103 |\n| Cast | `8,2` | `8,2` | 1.304 | 0.787 | 0.022 | 0.028 | 0.361 | 0.276 | 0.167 |\n| Cast | `8,2` | `8,2` | 1.172 | 0.659 | 0.022 | 0.034 | 0.397 | 0.172 | 0.200 |\n| MoeFusedTopk | `64,32;32` | `64,4;64,4` | 10.148 | 7.564 | 1.492 | 0.197 | 0.393 | 0.229 | 0.111 |\n| Cast | `64,4` | `64,4` | 1.360 | 0.822 | 0.024 | 0.029 | 0.313 | 0.277 | 0.185 |\n| Cast | `64,4` | `64,4` | 1.244 | 0.709 | 0.024 | 0.034 | 0.358 | 0.165 | 0.216 |\n| MoeFusedTopk | `16,4;4` | `16,1;16,1` | 5.152 | 4.063 | 1.081 | 0.267 | 0.511 | 0.215 | 0.131 |\n| Cast | `16,1` | `16,1` | 1.224 | 0.719 | 0.022 | 0.031 | 0.346 | 0.300 | 0.189 |\n| Cast | `16,1` | `16,1` | 1.176 | 0.666 | 0.022 | 0.034 | 0.443 | 0.170 | 0.206 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 7.476 | 5.385 | 1.002 | 0.186 | 0.427 | 0.247 | 0.187 |\n| Cast | `32,2` | `32,2` | 1.292 | 0.788 | 0.022 | 0.028 | 0.326 | 0.309 | 0.162 |\n| Cast | `32,2` | `32,2` | 1.148 | 0.647 | 0.022 | 0.034 | 0.394 | 0.163 | 0.197 |\n| MoeFusedTopk | `128,64;64` | `128,4;128,4` | 12.936 | 10.282 | 3.132 | 0.305 | 0.490 | 0.261 | 0.099 |\n| Cast | `128,4` | `128,4` | 1.388 | 0.862 | 0.026 | 0.030 | 0.349 | 0.310 | 0.155 |\n| Cast | `128,4` | `128,4` | 1.188 | 0.653 | 0.026 | 0.040 | 0.372 | 0.179 | 0.205 |\n| MoeFusedTopk | `8,4;4` | `8,3;8,3` | 3.956 | 2.862 | 0.577 | 0.202 | 0.493 | 0.186 | 0.089 |\n| Cast | `8,3` | `8,3` | 1.360 | 0.850 | 0.022 | 0.026 | 0.386 | 0.282 | 0.154 |\n| Cast | `8,3` | `8,3` | 1.184 | 0.679 | 0.022 | 0.033 | 0.430 | 0.153 | 0.196 |\n| MoeFusedTopk | `256,128;128` | `256,8;256,8` | 26.076 | 22.132 | 5.890 | 0.266 | 0.317 | 0.173 | 0.070 |\n| Cast | `256,8` | `256,8` | 1.260 | 0.726 | 0.030 | 0.042 | 0.342 | 0.388 | 0.194 |\n| Cast | `256,8` | `256,8` | 1.276 | 0.713 | 0.030 | 0.043 | 0.292 | 0.170 | 0.196 |\n| MoeFusedTopk | `4,2;2` | `4,1;4,1` | 3.344 | 2.611 | 0.577 | 0.221 | 0.530 | 0.212 | 0.099 |\n| Cast | `4,1` | `4,1` | 1.392 | 0.881 | 0.025 | 0.031 | 0.314 | 0.244 | 0.149 |\n| Cast | `4,1` | `4,1` | 1.208 | 0.686 | 0.025 | 0.037 | 0.388 | 0.143 | 0.183 |\n\n- **Total Task Duration:** 111.594 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 9.881 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_results_MoeFusedTopk_20261202_152203/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 9.634220000000003,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+              "best_version": 6,
+              "current_version": 10,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version10",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF003",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 9.68142,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 9.634220000000003,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+              "best_version": 6,
+              "updated": false
+            },
+            "duration_ms": 0.00968142,
+            "exec_time_us": 9.68142,
+            "exec_time_us_legacy": 109.76259999999999,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version11",
+              "version": 11
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/moe_fused_topk/moe_fused_topk",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_20261202_152345.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_fused_topk\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeFusedTopk | `16,4;4` | `16,4;16,4` | 5.168 | 4.008 | 1.083 | 0.270 | 0.504 | 0.197 | 0.123 |\n| Cast | `16,4` | `16,4` | 1.716 | 1.183 | 0.022 | 0.020 | 0.285 | 0.187 | 0.113 |\n| Cast | `16,4` | `16,4` | 1.296 | 0.773 | 0.022 | 0.029 | 0.322 | 0.147 | 0.169 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 7.480 | 5.771 | 1.197 | 0.207 | 0.397 | 0.191 | 0.141 |\n| Cast | `32,2` | `32,2` | 1.272 | 0.762 | 0.022 | 0.029 | 0.335 | 0.287 | 0.151 |\n| Cast | `32,2` | `32,2` | 1.152 | 0.642 | 0.022 | 0.034 | 0.397 | 0.154 | 0.181 |\n| MoeFusedTopk | `8,2;2` | `8,2;8,2` | 3.764 | 2.738 | 0.533 | 0.195 | 0.643 | 0.237 | 0.102 |\n| Cast | `8,2` | `8,2` | 1.292 | 0.749 | 0.022 | 0.029 | 0.348 | 0.257 | 0.148 |\n| Cast | `8,2` | `8,2` | 1.212 | 0.679 | 0.022 | 0.033 | 0.418 | 0.139 | 0.167 |\n| MoeFusedTopk | `64,32;32` | `64,4;64,4` | 9.852 | 7.450 | 1.493 | 0.200 | 0.387 | 0.247 | 0.095 |\n| Cast | `64,4` | `64,4` | 1.280 | 0.781 | 0.024 | 0.031 | 0.323 | 0.302 | 0.153 |\n| Cast | `64,4` | `64,4` | 1.160 | 0.662 | 0.024 | 0.036 | 0.393 | 0.165 | 0.182 |\n| MoeFusedTopk | `16,4;4` | `16,1;16,1` | 5.113 | 4.008 | 1.081 | 0.270 | 0.516 | 0.234 | 0.129 |\n| Cast | `16,1` | `16,1` | 1.332 | 0.816 | 0.022 | 0.028 | 0.365 | 0.273 | 0.144 |\n| Cast | `16,1` | `16,1` | 1.148 | 0.642 | 0.022 | 0.034 | 0.394 | 0.149 | 0.184 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 7.240 | 5.218 | 1.003 | 0.192 | 0.449 | 0.262 | 0.154 |\n| Cast | `32,2` | `32,2` | 1.304 | 0.776 | 0.022 | 0.029 | 0.345 | 0.312 | 0.155 |\n| Cast | `32,2` | `32,2` | 1.176 | 0.641 | 0.022 | 0.035 | 0.416 | 0.160 | 0.187 |\n| MoeFusedTopk | `128,64;64` | `128,4;128,4` | 13.356 | 10.478 | 3.132 | 0.299 | 0.485 | 0.268 | 0.099 |\n| Cast | `128,4` | `128,4` | 1.380 | 0.845 | 0.026 | 0.031 | 0.303 | 0.312 | 0.164 |\n| Cast | `128,4` | `128,4` | 1.248 | 0.708 | 0.026 | 0.037 | 0.371 | 0.169 | 0.196 |\n| MoeFusedTopk | `8,4;4` | `8,3;8,3` | 3.956 | 2.904 | 0.577 | 0.199 | 0.496 | 0.232 | 0.090 |\n| Cast | `8,3` | `8,3` | 1.332 | 0.779 | 0.022 | 0.029 | 0.353 | 0.270 | 0.139 |\n| Cast | `8,3` | `8,3` | 1.212 | 0.656 | 0.022 | 0.034 | 0.406 | 0.142 | 0.165 |\n| MoeFusedTopk | `256,128;128` | `256,8;256,8` | 24.533 | 21.033 | 5.892 | 0.280 | 0.348 | 0.210 | 0.074 |\n| Cast | `256,8` | `256,8` | 1.324 | 0.748 | 0.030 | 0.040 | 0.357 | 0.362 | 0.199 |\n| Cast | `256,8` | `256,8` | 1.396 | 0.769 | 0.030 | 0.039 | 0.255 | 0.163 | 0.193 |\n| MoeFusedTopk | `4,2;2` | `4,1;4,1` | 3.404 | 2.670 | 0.577 | 0.217 | 0.524 | 0.239 | 0.097 |\n| Cast | `4,1` | `4,1` | 1.404 | 0.877 | 0.025 | 0.031 | 0.310 | 0.245 | 0.148 |\n| Cast | `4,1` | `4,1` | 1.260 | 0.737 | 0.025 | 0.035 | 0.397 | 0.139 | 0.171 |\n\n- **Total Task Duration:** 109.763 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 9.681 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_results_MoeFusedTopk_20261202_152345/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 9.634220000000003,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+              "best_version": 6,
+              "current_version": 11,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version11",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF004",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 9.90136,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 9.634220000000003,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+              "best_version": 6,
+              "updated": false
+            },
+            "duration_ms": 0.00990136,
+            "exec_time_us": 9.90136,
+            "exec_time_us_legacy": 111.79379999999999,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version12",
+              "version": 12
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/moe_fused_topk/moe_fused_topk",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_20261202_152532.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_fused_topk\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeFusedTopk | `16,4;4` | `16,4;16,4` | 5.228 | 4.070 | 1.082 | 0.266 | 0.490 | 0.194 | 0.131 |\n| Cast | `16,4` | `16,4` | 1.644 | 1.135 | 0.022 | 0.021 | 0.275 | 0.188 | 0.110 |\n| Cast | `16,4` | `16,4` | 1.260 | 0.751 | 0.022 | 0.030 | 0.352 | 0.131 | 0.158 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 7.916 | 6.253 | 1.197 | 0.192 | 0.359 | 0.175 | 0.122 |\n| Cast | `32,2` | `32,2` | 1.304 | 0.756 | 0.022 | 0.029 | 0.322 | 0.247 | 0.178 |\n| Cast | `32,2` | `32,2` | 1.212 | 0.666 | 0.022 | 0.033 | 0.366 | 0.132 | 0.204 |\n| MoeFusedTopk | `8,2;2` | `8,2;8,2` | 3.708 | 2.728 | 0.533 | 0.195 | 0.654 | 0.225 | 0.106 |\n| Cast | `8,2` | `8,2` | 1.300 | 0.794 | 0.022 | 0.028 | 0.356 | 0.285 | 0.165 |\n| Cast | `8,2` | `8,2` | 1.156 | 0.652 | 0.022 | 0.034 | 0.401 | 0.162 | 0.202 |\n| MoeFusedTopk | `64,32;32` | `64,4;64,4` | 9.876 | 7.493 | 1.494 | 0.199 | 0.387 | 0.216 | 0.114 |\n| Cast | `64,4` | `64,4` | 1.368 | 0.842 | 0.024 | 0.029 | 0.313 | 0.301 | 0.166 |\n| Cast | `64,4` | `64,4` | 1.256 | 0.722 | 0.024 | 0.033 | 0.392 | 0.154 | 0.196 |\n| MoeFusedTopk | `16,4;4` | `16,1;16,1` | 5.308 | 4.158 | 1.081 | 0.260 | 0.498 | 0.235 | 0.126 |\n| Cast | `16,1` | `16,1` | 1.244 | 0.719 | 0.022 | 0.031 | 0.367 | 0.276 | 0.152 |\n| Cast | `16,1` | `16,1` | 1.164 | 0.642 | 0.022 | 0.035 | 0.437 | 0.152 | 0.173 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 7.556 | 6.039 | 1.002 | 0.166 | 0.385 | 0.289 | 0.199 |\n| Cast | `32,2` | `32,2` | 1.208 | 0.711 | 0.022 | 0.031 | 0.352 | 0.279 | 0.157 |\n| Cast | `32,2` | `32,2` | 1.116 | 0.623 | 0.022 | 0.036 | 0.401 | 0.177 | 0.180 |\n| MoeFusedTopk | `128,64;64` | `128,4;128,4` | 12.976 | 10.331 | 3.132 | 0.303 | 0.504 | 0.250 | 0.096 |\n| Cast | `128,4` | `128,4` | 1.352 | 0.831 | 0.026 | 0.031 | 0.315 | 0.299 | 0.178 |\n| Cast | `128,4` | `128,4` | 1.236 | 0.710 | 0.026 | 0.037 | 0.362 | 0.184 | 0.209 |\n| MoeFusedTopk | `8,4;4` | `8,3;8,3` | 4.120 | 2.883 | 0.577 | 0.200 | 0.504 | 0.199 | 0.085 |\n| Cast | `8,3` | `8,3` | 1.308 | 0.769 | 0.022 | 0.029 | 0.355 | 0.272 | 0.161 |\n| Cast | `8,3` | `8,3` | 1.208 | 0.667 | 0.022 | 0.033 | 0.401 | 0.168 | 0.187 |\n| MoeFusedTopk | `256,128;128` | `256,8;256,8` | 26.224 | 22.433 | 5.890 | 0.263 | 0.318 | 0.191 | 0.071 |\n| Cast | `256,8` | `256,8` | 1.376 | 0.773 | 0.030 | 0.039 | 0.327 | 0.407 | 0.189 |\n| Cast | `256,8` | `256,8` | 1.332 | 0.744 | 0.030 | 0.041 | 0.283 | 0.170 | 0.196 |\n| MoeFusedTopk | `4,2;2` | `4,1;4,1` | 3.320 | 2.563 | 0.577 | 0.225 | 0.546 | 0.213 | 0.099 |\n| Cast | `4,1` | `4,1` | 1.360 | 0.865 | 0.025 | 0.031 | 0.311 | 0.249 | 0.150 |\n| Cast | `4,1` | `4,1` | 1.156 | 0.668 | 0.025 | 0.039 | 0.375 | 0.150 | 0.187 |\n\n- **Total Task Duration:** 111.794 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 9.901 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_results_MoeFusedTopk_20261202_152532/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 9.634220000000003,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version6",
+              "best_version": 6,
+              "current_version": 12,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version12",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF005",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 9.61404,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 9.61404,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version13",
+              "best_version": 13,
+              "updated": true
+            },
+            "duration_ms": 0.009614039999999999,
+            "exec_time_us": 9.61404,
+            "exec_time_us_legacy": 108.9268,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version13",
+              "version": 13
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/moe_fused_topk/moe_fused_topk",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_20261202_152716.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — moe_fused_topk\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 30 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| MoeFusedTopk | `16,4;4` | `16,4;16,4` | 5.172 | 4.073 | 1.082 | 0.266 | 0.491 | 0.208 | 0.127 |\n| Cast | `16,4` | `16,4` | 1.632 | 1.135 | 0.022 | 0.021 | 0.257 | 0.225 | 0.128 |\n| Cast | `16,4` | `16,4` | 1.252 | 0.753 | 0.022 | 0.030 | 0.352 | 0.142 | 0.184 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 7.252 | 5.661 | 1.197 | 0.211 | 0.404 | 0.182 | 0.132 |\n| Cast | `32,2` | `32,2` | 1.244 | 0.742 | 0.022 | 0.030 | 0.351 | 0.281 | 0.152 |\n| Cast | `32,2` | `32,2` | 1.136 | 0.632 | 0.022 | 0.035 | 0.408 | 0.159 | 0.180 |\n| MoeFusedTopk | `8,2;2` | `8,2;8,2` | 3.788 | 2.799 | 0.533 | 0.190 | 0.641 | 0.240 | 0.102 |\n| Cast | `8,2` | `8,2` | 1.284 | 0.739 | 0.022 | 0.030 | 0.356 | 0.259 | 0.151 |\n| Cast | `8,2` | `8,2` | 1.168 | 0.636 | 0.022 | 0.035 | 0.398 | 0.151 | 0.178 |\n| MoeFusedTopk | `64,32;32` | `64,4;64,4` | 10.141 | 7.516 | 1.493 | 0.199 | 0.387 | 0.256 | 0.087 |\n| Cast | `64,4` | `64,4` | 1.308 | 0.815 | 0.024 | 0.029 | 0.360 | 0.300 | 0.148 |\n| Cast | `64,4` | `64,4` | 1.136 | 0.646 | 0.024 | 0.037 | 0.406 | 0.169 | 0.185 |\n| MoeFusedTopk | `16,4;4` | `16,1;16,1` | 5.076 | 3.995 | 1.081 | 0.271 | 0.515 | 0.235 | 0.130 |\n| Cast | `16,1` | `16,1` | 1.244 | 0.738 | 0.022 | 0.030 | 0.345 | 0.272 | 0.161 |\n| Cast | `16,1` | `16,1` | 1.184 | 0.679 | 0.022 | 0.033 | 0.426 | 0.150 | 0.181 |\n| MoeFusedTopk | `32,8;8` | `32,2;32,2` | 6.860 | 5.099 | 1.003 | 0.197 | 0.447 | 0.244 | 0.170 |\n| Cast | `32,2` | `32,2` | 1.324 | 0.778 | 0.022 | 0.029 | 0.350 | 0.283 | 0.156 |\n| Cast | `32,2` | `32,2` | 1.192 | 0.656 | 0.022 | 0.034 | 0.410 | 0.146 | 0.188 |\n| MoeFusedTopk | `128,64;64` | `128,4;128,4` | 13.076 | 10.312 | 3.132 | 0.304 | 0.508 | 0.251 | 0.101 |\n| Cast | `128,4` | `128,4` | 1.332 | 0.809 | 0.026 | 0.032 | 0.315 | 0.307 | 0.171 |\n| Cast | `128,4` | `128,4` | 1.204 | 0.681 | 0.026 | 0.038 | 0.380 | 0.171 | 0.205 |\n| MoeFusedTopk | `8,4;4` | `8,3;8,3` | 4.016 | 2.896 | 0.577 | 0.199 | 0.498 | 0.229 | 0.091 |\n| Cast | `8,3` | `8,3` | 1.296 | 0.747 | 0.022 | 0.030 | 0.326 | 0.292 | 0.148 |\n| Cast | `8,3` | `8,3` | 1.184 | 0.636 | 0.022 | 0.035 | 0.399 | 0.151 | 0.174 |\n| MoeFusedTopk | `256,128;128` | `256,8;256,8` | 24.628 | 21.069 | 5.892 | 0.280 | 0.344 | 0.204 | 0.076 |\n| Cast | `256,8` | `256,8` | 1.404 | 0.791 | 0.030 | 0.038 | 0.350 | 0.385 | 0.188 |\n| Cast | `256,8` | `256,8` | 1.324 | 0.730 | 0.030 | 0.041 | 0.268 | 0.168 | 0.202 |\n| MoeFusedTopk | `4,2;2` | `4,1;4,1` | 3.344 | 2.609 | 0.577 | 0.222 | 0.527 | 0.230 | 0.100 |\n| Cast | `4,1` | `4,1` | 1.452 | 0.907 | 0.025 | 0.030 | 0.328 | 0.250 | 0.126 |\n| Cast | `4,1` | `4,1` | 1.272 | 0.735 | 0.025 | 0.035 | 0.413 | 0.132 | 0.149 |\n\n- **Total Task Duration:** 108.927 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 9.614 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/moe_fused_topk/profiling_results_MoeFusedTopk_20261202_152716/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 9.61404,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version13",
+              "best_version": 13,
+              "current_version": 13,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/moe_fused_topk_version13",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/moe_fused_topk-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      }
+    ],
+    "version": "v6"
+  },
+  "llm_rounds": 107,
+  "elapsed_seconds": 6748.222
+}

@@ -1,0 +1,46 @@
+{
+  "op_name": "swi_glu",
+  "llm_provider": "vllm",
+  "model_url": "http://8.6.98.151:8080/v1/chat/completions",
+  "model_name": "Seshat-kernel-suite-v1",
+  "tool_api": "http://127.0.0.1:58141/api/",
+  "candidate_evaluations_max": 80,
+  "candidate_solutions_target": 80,
+  "final_reprofile_count": 5,
+  "profiling_protocol": {
+    "total_runs": 8,
+    "warmup_runs": 3,
+    "statistic": "mean"
+  },
+  "backend_timeout_seconds": 21600,
+  "protocol_correction_max": 2,
+  "context_window_tokens": 262144,
+  "editable_paths": [
+    "op_host/CMakeLists.txt",
+    "op_host/config/ascend310p/swi_glu_binary.json",
+    "op_host/config/ascend910_93/swi_glu_binary.json",
+    "op_host/config/ascend910b/swi_glu_binary.json",
+    "op_host/config/ascend950/swi_glu_binary.json",
+    "op_host/config/kirin9030/swi_glu_binary.json",
+    "op_host/config/kirinx90/swi_glu_binary.json",
+    "op_host/swi_glu_def.cpp",
+    "op_host/swi_glu_infershape.cpp",
+    "op_host/swi_glu_tiling.cpp",
+    "op_host/swi_glu_tiling.h",
+    "op_kernel/arch35/glu_tiling.hpp",
+    "op_kernel/arch35/glu_tiling_kernel.hpp",
+    "op_kernel/arch35/swi_glu_bf16.hpp",
+    "op_kernel/arch35/swi_glu_impl.hpp",
+    "op_kernel/arch35/swi_glu_single.hpp",
+    "op_kernel/glu_tiling.hpp",
+    "op_kernel/glu_tiling_kernel.hpp",
+    "op_kernel/swi_glu.cpp",
+    "op_kernel/swi_glu_apt.cpp",
+    "op_kernel/swi_glu_bf16.hpp",
+    "op_kernel/swi_glu_impl.hpp",
+    "op_kernel/swi_glu_single.hpp"
+  ],
+  "test_paths": [
+    "op_speed_test/swi_glu_test.py"
+  ]
+}

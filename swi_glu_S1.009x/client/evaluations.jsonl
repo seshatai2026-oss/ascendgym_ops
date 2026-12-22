@@ -1,0 +1,13 @@
+{"evaluation_id": "E0000", "evaluation_kind": "baseline", "status": "passed", "duration_us": 11.614925714285715, "version": "v1", "correctness_passed": true}
+{"evaluation_id": "E0001", "evaluation_kind": "candidate", "status": "passed", "duration_us": 5.588211428571428, "version": "v2", "correctness_passed": true}
+{"evaluation_id": "E0002", "evaluation_kind": "candidate", "status": "passed", "duration_us": 10.857462857142856, "version": "v3", "correctness_passed": true}
+{"evaluation_id": "E0003", "evaluation_kind": "candidate", "status": "passed", "duration_us": 7.674837142857143, "version": "v4", "correctness_passed": true}
+{"evaluation_id": "E0004", "evaluation_kind": "candidate", "status": "passed", "duration_us": 10.503402857142857, "version": "v5", "correctness_passed": true}
+{"evaluation_id": "E0005", "evaluation_kind": "candidate", "status": "passed", "duration_us": 5.629611428571429, "version": "v6", "correctness_passed": true}
+{"evaluation_id": "E0006", "evaluation_kind": "candidate", "status": "passed", "duration_us": 5.535357142857142, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "E0007", "evaluation_kind": "candidate", "status": "passed", "duration_us": 5.599874285714286, "version": "v8", "correctness_passed": true}
+{"evaluation_id": "RF001", "evaluation_kind": "final", "status": "passed", "duration_us": 5.572085714285714, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "RF002", "evaluation_kind": "final", "status": "passed", "duration_us": 5.589557142857142, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "RF003", "evaluation_kind": "final", "status": "passed", "duration_us": 5.595077142857143, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "RF004", "evaluation_kind": "final", "status": "passed", "duration_us": 5.558068571428572, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "RF005", "evaluation_kind": "final", "status": "passed", "duration_us": 5.579928571428571, "version": "v7", "correctness_passed": true}

@@ -1,0 +1,30 @@
+{
+  "op": "rms_norm",
+  "speedup": 1.008,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 11.526,
+    "version": "v1",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "best_verified": {
+    "duration_us": 11.436,
+    "version": "v4",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "candidate_evaluations": 7,
+  "summary": "Optimized rms_norm (910B, 256 AIV cores). Metric = sum of per-op mean Task Duration over 24 cases. Baseline ~12.5us -> best 11.194us (v4).\n\nKEY INSIGHT: The op is latency/overhead-bound, not compute-bound (Vec Ratio ~0.05-0.26, AIV Scalar Ratio ~0.3-0.5). Dominant cost is the per-row reduce + scalar sync (V_S flag) + per-row rstd write, repeated for every row. For many-rows cases (e.g. 32768 rows/128 cores = 256 rows/core) this per-row overhead dominates.\n\nWIN (v4): Replaced per-row ReduceSum + per-row scalar rstd write with a BATCHED multi-row reduce. Process batch_size_ rows (capped at min(row_factor, 8192/num_col, 128)) together: load batch x -> x^2 (fp32) -> ReduceSumMultiN (one reduce for all rows, one scalar sync) -> per-row rstd (Muls/Adds/Sqrt/Div) -> broadcast rstd -> x*rstd*gamma -> cast -> copy y. Amortizes reduce + scalar sync across 64 rows. Wins: case5 (2,16,32,64) 17.2->13.2us, case2 (4,64,32) 13.0->12.8us, case9 10.4->10.0us.\n\nLESSONS: (1) batch=128 (v5, 11.96us) worse than batch=64 (11.19us) — larger batches increase UB pressure and reduce latency; 64 is the sweet spot. (2) rstd via single DataCopy (v6, 11.29us) vs 64 scalar SetValue (v4, 11.19us) — within noise. (3) The 14 Cast ops (fp32->fp16/bf16 input conversion, ~1-7us each) are a separate kernel outside RmsNorm and cannot be removed without changing the interface; they dominate the small cases. (4) For 1-row/core cases (e.g. 4,64,32 = 256 rows/256 cores) there is no batching benefit.\n\nImplementation: op_kernel/rms_norm.h KernelRmsNorm::ComputeBatch uses ReduceSumMultiN (reduce_common.h) with batchTmpBuf (batch*64 fp32), batchX2Buf (batch*num_col fp32), batchXFp32Buf (fp32 x for non-fp32 T), gammaBuf (batch*num_col fp32, broadcast once). Buffers sized to fit UB (8192 elems cap). rstd written per-batch via scalar SetValue (arch200) / DataCopy (arch220). All 24 cases pass correctness; best version v4 restored to workspace.",
+  "independent_reeval": {
+    "date": "2026-12-14",
+    "environment": "ModelArts / SandboxFusion · Ascend910 · CANN 9.0.1 · Python 3.11.15",
+    "protocol": "msprof · 8 runs (3 warmup + 5 timed)",
+    "baseline_duration_us": 11.526,
+    "best_duration_us": 11.436,
+    "reeval_speedup": 1.008,
+    "retest_5x_status": "5/5 完整",
+    "stable_median_speedup": 0.991
+  }
+}

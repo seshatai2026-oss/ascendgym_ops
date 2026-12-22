@@ -1,0 +1,368 @@
+{
+  "schema_version": "klens-client-result-v1",
+  "success": true,
+  "op_name": "hc_post",
+  "termination_reason": "completed",
+  "summary": "Optimized hc_post (HC/MoE post-combine) from 9.519us to 8.088us (14.8% faster) via d-parallelism.\n\n## Root cause\nThe original kernel parallelized ONLY over the batch dimension (usedCoreNum = min(bs, coreNum)). For small-batch cases (bs=1, the production single-token shape), only 1 of ~48 AIV cores was used while the d-loop (d in 2048-element chunks) ran serially on that single core.\n\n## Optimization (op_kernel/hc_post_d_split.h + op_host/hc_post_tiling.cpp)\n1. **d-parallelism**: Split the d-loop into chunks and distributed (batch, dChunk) tasks across all cores. Each core processes a contiguous range of tasks (tasksPerCore = ceil(totalTasks/usedCoreNum)). Reused the original's proven DoCompute/DoBrcb/DoMal/DoAdd (broadcast + repeat vector ops) verbatim; only changed Init (full tensors, no per-core batch offset) and Process (task loop with per-batch post/comb setup).\n2. **Per-shape chunk size**: bs=1 uses 1024-element chunks (more cores, latency-bound); bs>=8 uses 2048 (limits per-chunk overhead). Chunk=4096 overflows the 256KB UB (~320KB needed), so 2048 is the max.\n3. Added totalTasks/tasksPerCore to the tiling data; kept the correct IMPL_OP_OPTILING registration.\n\n## Results (mean of 5 runs, 10 cases)\n- single_token (1,4096): 5.396 -> 3.348us\n- d7168 s=1 (1,7168): 8.192 -> 3.864us (2.1x)\n- d7168 s=64 (64,7168): 19.956 -> 17.117us\n- Total: 95.19 -> 80.88us (avg 9.519 -> 8.088us)\n\nAll correctness tests pass (bf16, rtol/atol 2e-2). Large-batch cases (bs=64) are memory-bound (MTE2 ratio ~0.48) and were left on the 2048 path; further gains would require cross-chunk pipelining rewrites (high risk).",
+  "candidate_evaluations": 11,
+  "candidate_solutions_target": 80,
+  "baseline": {
+    "duration_us": 16.310000000000002,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 8.087800000000001,
+    "version": "v6",
+    "status": "passed"
+  },
+  "speedup": 2.016617621602908,
+  "final_verification": {
+    "requested": 5,
+    "valid": true,
+    "evaluations": [
+      {
+        "evaluation_id": "RF001",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 8.2721,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 8.087800000000001,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version6",
+              "best_version": 6,
+              "updated": false
+            },
+            "duration_ms": 0.0082721,
+            "exec_time_us": 8.2721,
+            "exec_time_us_legacy": 82.721,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version7",
+              "version": 7
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/hc_post/hc_post",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_20261202_110832.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — hc_post\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 10 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.484 | 2.747 | 1.016 | 0.370 | 0.506 | 0.341 | 0.056 |\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.388 | 2.663 | 1.017 | 0.382 | 0.527 | 0.327 | 0.058 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 6.336 | 4.547 | 1.649 | 0.363 | 0.414 | 0.351 | 0.042 |\n| HcPost | `1,64,4096;1,64,4,4096;1,64,4;1,64,4,4` | `1,64,4,4096` | 12.524 | 9.833 | 4.327 | 0.441 | 0.336 | 0.515 | 0.056 |\n| HcPost | `1,1,7168;1,1,4,7168;1,1,4;1,1,4,4` | `1,1,4,7168` | 3.700 | 2.834 | 1.019 | 0.360 | 0.555 | 0.312 | 0.053 |\n| HcPost | `1,8,7168;1,8,4,7168;1,8,4;1,8,4,4` | `1,8,4,7168` | 8.528 | 5.895 | 1.487 | 0.252 | 0.354 | 0.461 | 0.069 |\n| HcPost | `1,16,7168;1,16,4,7168;1,16,4;1,16,4,4` | `1,16,4,7168` | 10.504 | 7.072 | 1.949 | 0.277 | 0.358 | 0.545 | 0.042 |\n| HcPost | `1,37,4096;1,37,4,4096;1,37,4;1,37,4,4` | `1,37,4,4096` | 11.068 | 7.932 | 2.502 | 0.319 | 0.345 | 0.507 | 0.044 |\n| HcPost | `1,64,7168;1,64,4,7168;1,64,4;1,64,4,4` | `1,64,4,7168` | 16.976 | 13.572 | 7.697 | 0.568 | 0.360 | 0.466 | 0.074 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 6.212 | 4.371 | 1.649 | 0.377 | 0.443 | 0.321 | 0.041 |\n\n- **Total Task Duration:** 82.721 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 8.272 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_results_HcPost_20261202_110832/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 8.087800000000001,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version6",
+              "best_version": 6,
+              "current_version": 7,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version7",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_exec_time_us": null,
+            "best_version": null,
+            "deleted_count": 0,
+            "deleted_files": [],
+            "failed_count": 0,
+            "failed_files": [],
+            "message": "restored 9 file(s), deleted 0 stale file(s) from hc_post_version6",
+            "op_name": "hc_post",
+            "requested_version": "v6",
+            "restored_count": 9,
+            "restored_files": [
+              {
+                "bytes_written": 3777,
+                "changed": false,
+                "file_path": "op_host/hc_post_def.cpp"
+              },
+              {
+                "bytes_written": 2411,
+                "changed": false,
+                "file_path": "op_host/hc_post_proto.cpp"
+              },
+              {
+                "bytes_written": 8835,
+                "changed": false,
+                "file_path": "op_host/hc_post_tiling.cpp"
+              },
+              {
+                "bytes_written": 2503,
+                "changed": false,
+                "file_path": "op_host/hc_post_tiling.h"
+              },
+              {
+                "bytes_written": 9142,
+                "changed": false,
+                "file_path": "op_host/hc_post_tiling_arch35.h"
+              },
+              {
+                "bytes_written": 2190,
+                "changed": false,
+                "file_path": "op_kernel/hc_post.cpp"
+              },
+              {
+                "bytes_written": 18922,
+                "changed": false,
+                "file_path": "op_kernel/hc_post_bfloat16.h"
+              },
+              {
+                "bytes_written": 15259,
+                "changed": false,
+                "file_path": "op_kernel/hc_post_d_split.h"
+              },
+              {
+                "bytes_written": 15669,
+                "changed": false,
+                "file_path": "op_kernel/hc_post_float32.h"
+              }
+            ],
+            "restored_version": "hc_post_version6",
+            "success": true,
+            "version_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version6",
+            "version_info": {
+              "best_exec_time_us": 8.087800000000001,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version6",
+              "best_version": 6,
+              "current_version": 6,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version6",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            },
+            "workspace_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/hc_post/hc_post"
+          },
+          "tool_name": "restore_op_version"
+        }
+      },
+      {
+        "evaluation_id": "RF002",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 8.08096,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 8.08096,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "best_version": 8,
+              "updated": true
+            },
+            "duration_ms": 0.00808096,
+            "exec_time_us": 8.08096,
+            "exec_time_us_legacy": 80.80959999999999,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "version": 8
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/hc_post/hc_post",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_20261202_111008.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — hc_post\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 10 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.288 | 2.627 | 1.017 | 0.387 | 0.527 | 0.315 | 0.059 |\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.256 | 2.572 | 1.018 | 0.396 | 0.539 | 0.313 | 0.059 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 5.780 | 4.221 | 1.649 | 0.391 | 0.495 | 0.259 | 0.044 |\n| HcPost | `1,64,4096;1,64,4,4096;1,64,4;1,64,4,4` | `1,64,4,4096` | 12.212 | 9.875 | 4.327 | 0.439 | 0.335 | 0.520 | 0.058 |\n| HcPost | `1,1,7168;1,1,4,7168;1,1,4;1,1,4,4` | `1,1,4,7168` | 3.928 | 2.925 | 1.017 | 0.348 | 0.535 | 0.334 | 0.052 |\n| HcPost | `1,8,7168;1,8,4,7168;1,8,4;1,8,4,4` | `1,8,4,7168` | 7.788 | 5.394 | 1.487 | 0.276 | 0.437 | 0.387 | 0.051 |\n| HcPost | `1,16,7168;1,16,4,7168;1,16,4;1,16,4,4` | `1,16,4,7168` | 10.608 | 7.150 | 1.949 | 0.273 | 0.344 | 0.554 | 0.045 |\n| HcPost | `1,37,4096;1,37,4,4096;1,37,4;1,37,4,4` | `1,37,4,4096` | 10.844 | 7.914 | 2.501 | 0.318 | 0.325 | 0.533 | 0.043 |\n| HcPost | `1,64,7168;1,64,4,7168;1,64,4;1,64,4,4` | `1,64,4,7168` | 17.237 | 13.601 | 7.696 | 0.567 | 0.358 | 0.460 | 0.073 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 5.868 | 4.232 | 1.649 | 0.390 | 0.478 | 0.279 | 0.043 |\n\n- **Total Task Duration:** 80.810 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 8.081 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_results_HcPost_20261202_111008/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 8.08096,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "best_version": 8,
+              "current_version": 8,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF003",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 8.26256,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 8.08096,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.00826256,
+            "exec_time_us": 8.26256,
+            "exec_time_us_legacy": 82.62559999999999,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version9",
+              "version": 9
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/hc_post/hc_post",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_20261202_111140.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — hc_post\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 10 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.392 | 2.690 | 1.019 | 0.379 | 0.531 | 0.324 | 0.057 |\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.416 | 2.683 | 1.018 | 0.380 | 0.522 | 0.326 | 0.058 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 6.300 | 4.462 | 1.649 | 0.370 | 0.420 | 0.345 | 0.041 |\n| HcPost | `1,64,4096;1,64,4,4096;1,64,4;1,64,4,4` | `1,64,4,4096` | 12.329 | 9.667 | 4.328 | 0.449 | 0.368 | 0.483 | 0.056 |\n| HcPost | `1,1,7168;1,1,4,7168;1,1,4;1,1,4,4` | `1,1,4,7168` | 3.796 | 2.837 | 1.018 | 0.359 | 0.551 | 0.318 | 0.053 |\n| HcPost | `1,8,7168;1,8,4,7168;1,8,4;1,8,4,4` | `1,8,4,7168` | 8.452 | 5.872 | 1.487 | 0.253 | 0.361 | 0.460 | 0.069 |\n| HcPost | `1,16,7168;1,16,4,7168;1,16,4;1,16,4,4` | `1,16,4,7168` | 10.848 | 7.211 | 1.949 | 0.270 | 0.342 | 0.555 | 0.044 |\n| HcPost | `1,37,4096;1,37,4,4096;1,37,4;1,37,4,4` | `1,37,4,4096` | 10.772 | 7.925 | 2.501 | 0.318 | 0.322 | 0.533 | 0.044 |\n| HcPost | `1,64,7168;1,64,4,7168;1,64,4;1,64,4,4` | `1,64,4,7168` | 17.088 | 13.673 | 7.697 | 0.565 | 0.353 | 0.469 | 0.074 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 6.232 | 4.367 | 1.649 | 0.378 | 0.442 | 0.320 | 0.041 |\n\n- **Total Task Duration:** 82.626 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 8.263 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_results_HcPost_20261202_111140/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 8.08096,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "best_version": 8,
+              "current_version": 9,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version9",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF004",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 8.16694,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 8.08096,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.008166940000000001,
+            "exec_time_us": 8.16694,
+            "exec_time_us_legacy": 81.6694,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version10",
+              "version": 10
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/hc_post/hc_post",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_20261202_111315.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — hc_post\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 10 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.364 | 2.684 | 1.018 | 0.379 | 0.524 | 0.322 | 0.058 |\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.348 | 2.649 | 1.017 | 0.384 | 0.530 | 0.324 | 0.057 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 5.980 | 4.224 | 1.649 | 0.390 | 0.448 | 0.305 | 0.043 |\n| HcPost | `1,64,4096;1,64,4,4096;1,64,4;1,64,4,4` | `1,64,4,4096` | 12.032 | 9.690 | 4.328 | 0.448 | 0.341 | 0.512 | 0.056 |\n| HcPost | `1,1,7168;1,1,4,7168;1,1,4;1,1,4,4` | `1,1,4,7168` | 3.668 | 2.826 | 1.018 | 0.361 | 0.574 | 0.294 | 0.054 |\n| HcPost | `1,8,7168;1,8,4,7168;1,8,4;1,8,4,4` | `1,8,4,7168` | 8.896 | 6.139 | 1.487 | 0.242 | 0.336 | 0.477 | 0.082 |\n| HcPost | `1,16,7168;1,16,4,7168;1,16,4;1,16,4,4` | `1,16,4,7168` | 11.068 | 7.042 | 1.948 | 0.278 | 0.335 | 0.548 | 0.051 |\n| HcPost | `1,37,4096;1,37,4,4096;1,37,4;1,37,4,4` | `1,37,4,4096` | 10.428 | 7.603 | 2.501 | 0.331 | 0.340 | 0.519 | 0.044 |\n| HcPost | `1,64,7168;1,64,4,7168;1,64,4;1,64,4,4` | `1,64,4,7168` | 16.932 | 13.656 | 7.695 | 0.564 | 0.336 | 0.483 | 0.075 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 5.952 | 4.244 | 1.649 | 0.388 | 0.444 | 0.311 | 0.044 |\n\n- **Total Task Duration:** 81.669 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 8.167 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_results_HcPost_20261202_111315/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 8.08096,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "best_version": 8,
+              "current_version": 10,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version10",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF005",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 8.09692,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v6",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 8.08096,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "best_version": 8,
+              "updated": false
+            },
+            "duration_ms": 0.00809692,
+            "exec_time_us": 8.09692,
+            "exec_time_us_legacy": 80.96920000000001,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version11",
+              "version": 11
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/hc_post/hc_post",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_20261202_111449.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — hc_post\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 10 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.288 | 2.597 | 1.017 | 0.392 | 0.534 | 0.313 | 0.059 |\n| HcPost | `1,1,4096;1,1,4,4096;1,1,4;1,1,4,4` | `1,1,4,4096` | 3.248 | 2.555 | 1.019 | 0.399 | 0.543 | 0.309 | 0.060 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 5.928 | 4.235 | 1.649 | 0.389 | 0.443 | 0.313 | 0.042 |\n| HcPost | `1,64,4096;1,64,4,4096;1,64,4;1,64,4,4` | `1,64,4,4096` | 12.188 | 9.901 | 4.328 | 0.438 | 0.333 | 0.523 | 0.057 |\n| HcPost | `1,1,7168;1,1,4,7168;1,1,4;1,1,4,4` | `1,1,4,7168` | 3.904 | 2.911 | 1.017 | 0.349 | 0.543 | 0.321 | 0.052 |\n| HcPost | `1,8,7168;1,8,4,7168;1,8,4;1,8,4,4` | `1,8,4,7168` | 7.860 | 5.457 | 1.488 | 0.273 | 0.400 | 0.443 | 0.045 |\n| HcPost | `1,16,7168;1,16,4,7168;1,16,4;1,16,4,4` | `1,16,4,7168` | 10.732 | 6.964 | 1.949 | 0.280 | 0.368 | 0.517 | 0.041 |\n| HcPost | `1,37,4096;1,37,4,4096;1,37,4;1,37,4,4` | `1,37,4,4096` | 10.620 | 7.915 | 2.501 | 0.318 | 0.331 | 0.531 | 0.044 |\n| HcPost | `1,64,7168;1,64,4,7168;1,64,4;1,64,4,4` | `1,64,4,7168` | 16.916 | 13.831 | 7.695 | 0.557 | 0.333 | 0.490 | 0.073 |\n| HcPost | `1,8,4096;1,8,4,4096;1,8,4;1,8,4,4` | `1,8,4,4096` | 6.284 | 4.309 | 1.650 | 0.383 | 0.449 | 0.311 | 0.042 |\n\n- **Total Task Duration:** 80.969 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 8.097 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/hc_post/profiling_results_HcPost_20261202_111449/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 8.08096,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version8",
+              "best_version": 8,
+              "current_version": 11,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/hc_post_version11",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/hc_post-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      }
+    ],
+    "version": "v6"
+  },
+  "llm_rounds": 183,
+  "elapsed_seconds": 8794.727
+}

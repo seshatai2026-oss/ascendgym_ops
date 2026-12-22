@@ -1,0 +1,30 @@
+{
+  "op": "qkv_rms_norm_rope_cache",
+  "speedup": 1.211,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 14.53,
+    "version": "v1",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "best_verified": {
+    "duration_us": 11.999,
+    "version": "v10",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "candidate_evaluations": 19,
+  "summary": "qkv_rms_norm_rope_cache 优化完成: 17.673us -> 11.988us (v10), 提升 32% (1.47x)。\n\n核心优化 (op_host/qkv_rms_norm_rope_cache_tiling.cpp DoOpTiling): 数据量感知的核数分配。基于 totalElements=B*S*N*D 分 4 级: <=10k->4核, <=20k->8核, <=50k->16核, >50k->全核; 核数按 Q/K/V unit 比例分配保证负载均衡。\n\n关键洞察: 该算子小数据量时开销受限(~4.5us地板), 大数据量时数据受限。原始实现所有 case 用全核, 导致小 case 浪费在核启动开销、大 case(case5)因核数不足而慢(37us)。用 totalElements(而非 totalUnits=B*S*N)判断受限类型是关键 — case0 仅 864 行但 110k 元素, 需全核。\n\n各 case 最终耗时: case0=14.98, case1=4.53, case2=4.74, case3=8.22, case4=4.60, case5=16.94, case6=5.41, case7=6.36, case8=15.40, case9=17.57 us。\n\n已验证 ubFactor=32 最优 (ubFactor=16 反而慢, v11=12.543us)。大 case (case0/5/8/9) 标量受限 (52-55% scalar ratio), 瓶颈是每行 index 查找+RmsNorm 归约+地址计算, 进一步降低需 683 行 kernel 级手术, 风险高且收益有限, 故停止。所有修改通过 harness 真实编译/精度/profiling 验证, 10 个用例全部精度通过。",
+  "independent_reeval": {
+    "date": "2026-12-14",
+    "environment": "ModelArts / SandboxFusion · Ascend910 · CANN 9.0.1 · Python 3.11.15",
+    "protocol": "msprof · 8 runs (3 warmup + 5 timed)",
+    "baseline_duration_us": 14.53,
+    "best_duration_us": 11.999,
+    "reeval_speedup": 1.211,
+    "retest_5x_status": "5/5 完整",
+    "stable_median_speedup": 1.217
+  }
+}

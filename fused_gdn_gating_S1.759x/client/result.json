@@ -1,0 +1,383 @@
+{
+  "schema_version": "klens-client-result-v1",
+  "success": true,
+  "op_name": "fused_gdn_gating",
+  "termination_reason": "completed",
+  "summary": "fused_gdn_gating 优化完成：baseline 15.875 µs → 最优 4.294 µs（3.70× 加速），25 个测试用例全部通过精度校验。\n\n## 关键优化（v7，已验证）\n1. **多核并行 + √numBatches 启发式**（最大收益，15.875→4.294）：小/中 batch 用 ~√numBatches 个核（平衡每核启动开销 vs 每核工作量），大 batch 用全部核。例如 batch=37 从 1 核×37 行 → 5 核×8 行（5.13→2.86 µs）；batch=128 → 3.15 µs；batch=256 → 4.36 µs。\n2. **power-of-2 rowsPerIter**：避免非 2 幂 repeat-count 在多核 DMA 路径导致的 vector core timeout（实测非 2 幂 rpi=6/11/23 会挂死）。\n3. **power-of-2 blockDim**：实测 blockDim=24（非 2 幂）会触发 vector core timeout（core 42/43 挂死），故用 LargestPow2Le(aivNum)=16。\n4. **beta==1 快速路径**：跳过 softplus 中 2 个无意义乘法（数学等价），小幅度收益（5.909→4.294 区间内）。\n\n## 失败并回退的方案\n- 非 2 幂 rowsPerIter（√numBatches 直接 ceil）→ vector core timeout 挂死。\n- 全核（blockDim=24，非 2 幂）+ 均衡连续分布 → vector core timeout 挂死。\n- targetCores 按 sqrt(numBatches×numHeads/32) 缩放 → 小 nh 用例变差（nh=4: 4.85→6.16 µs），总 4.601 µs 劣于 v7。\n\n## 未 pursued 的剩余机会（受工具限制）\n- beta≠1 用例（5×32;37 约 4.0 µs vs beta=1 的 2.75 µs）：差距来自 softplus 路径额外的 beta 缩放乘法，需改 kernel 计算路径。\n- 大 batch（16384: 18.5 µs，占 43%）：compute-bound（Vec Ratio 0.62），受 exp/log/div 超越函数限制。\n两者均需修改 fused_gdn_gating.h 的计算路径，但该文件在工具中仅能查看到 Process()（429 行被截断），无法安全地定位并修改计算逻辑，故保留已验证的 v7 作为最终结果。",
+  "candidate_evaluations": 12,
+  "candidate_solutions_target": 80,
+  "baseline": {
+    "duration_us": 15.702528000000003,
+    "version": "v1",
+    "status": "passed"
+  },
+  "best_verified": {
+    "duration_us": 4.294327999999999,
+    "version": "v7",
+    "status": "passed"
+  },
+  "speedup": 3.656573973855748,
+  "final_verification": {
+    "requested": 5,
+    "valid": true,
+    "evaluations": [
+      {
+        "evaluation_id": "RF001",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 4.33976,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "updated": false
+            },
+            "duration_ms": 0.00433976,
+            "exec_time_us": 4.33976,
+            "exec_time_us_legacy": 108.49399999999997,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version9",
+              "version": 9
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/fused_gdn_gating/fused_gdn_gating",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_20261202_072900.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — fused_gdn_gating\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 25 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.856 | 2.046 | 0.591 | 0.289 | 0.666 | 0.321 | 0.127 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.164 | 2.368 | 0.623 | 0.263 | 0.593 | 0.274 | 0.250 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.708 | 1.970 | 0.591 | 0.300 | 0.694 | 0.322 | 0.133 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.144 | 2.864 | 0.592 | 0.207 | 0.577 | 0.229 | 0.092 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.232 | 2.930 | 0.593 | 0.202 | 0.586 | 0.213 | 0.090 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.184 | 2.836 | 0.589 | 0.208 | 0.574 | 0.234 | 0.093 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.120 | 2.844 | 0.590 | 0.207 | 0.585 | 0.228 | 0.094 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.068 | 2.795 | 0.590 | 0.211 | 0.610 | 0.238 | 0.094 |\n| FusedGdnGating | `32;17,32;17,32;32` | `1,17,32;1,17,32` | 2.460 | 1.806 | 0.439 | 0.243 | 0.751 | 0.312 | 0.127 |\n| FusedGdnGating | `4;37,4;37,4;4` | `1,37,4;1,37,4` | 4.652 | 3.560 | 0.659 | 0.185 | 0.415 | 0.413 | 0.285 |\n| FusedGdnGating | `6;37,6;37,6;6` | `1,37,6;1,37,6` | 4.792 | 3.614 | 0.658 | 0.183 | 0.402 | 0.466 | 0.236 |\n| FusedGdnGating | `8;37,8;37,8;8` | `1,37,8;1,37,8` | 4.224 | 3.080 | 0.595 | 0.194 | 0.475 | 0.436 | 0.216 |\n| FusedGdnGating | `12;37,12;37,12;12` | `1,37,12;1,37,12` | 3.760 | 2.895 | 0.659 | 0.228 | 0.497 | 0.427 | 0.211 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.808 | 2.664 | 0.595 | 0.223 | 0.543 | 0.226 | 0.193 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.728 | 1.984 | 0.590 | 0.297 | 0.693 | 0.323 | 0.133 |\n| FusedGdnGating | `64;37,64;37,64;64` | `1,37,64;1,37,64` | 2.668 | 1.963 | 0.594 | 0.303 | 0.695 | 0.372 | 0.084 |\n| FusedGdnGating | `128;37,128;37,128;128` | `1,37,128;1,37,128` | 2.892 | 2.094 | 0.713 | 0.341 | 0.669 | 0.345 | 0.071 |\n| FusedGdnGating | `32;1,32;1,32;32` | `1,1,32;1,1,32` | 2.156 | 1.626 | 0.323 | 0.200 | 0.805 | 0.371 | 0.071 |\n| FusedGdnGating | `32;7,32;7,32;32` | `1,7,32;1,7,32` | 2.420 | 1.840 | 0.442 | 0.240 | 0.712 | 0.367 | 0.131 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.780 | 2.014 | 0.591 | 0.293 | 0.683 | 0.338 | 0.131 |\n| FusedGdnGating | `32;128,32;128,32;32` | `1,128,32;1,128,32` | 3.252 | 2.473 | 0.894 | 0.361 | 0.651 | 0.256 | 0.116 |\n| FusedGdnGating | `32;512,32;512,32;32` | `1,512,32;1,512,32` | 4.480 | 3.400 | 1.497 | 0.440 | 0.560 | 0.215 | 0.090 |\n| FusedGdnGating | `32;4096,32;4096,32;32` | `1,4096,32;1,4096,32` | 8.760 | 7.243 | 3.770 | 0.521 | 0.384 | 0.230 | 0.127 |\n| FusedGdnGating | `32;256,32;256,32;32` | `1,256,32;1,256,32` | 4.448 | 2.860 | 0.888 | 0.310 | 0.656 | 0.232 | 0.097 |\n| FusedGdnGating | `32;16384,32;16384,32;32` | `1,16384,32;1,16384,32` | 18.737 | 17.073 | 10.461 | 0.613 | 0.297 | 0.223 | 0.215 |\n\n- **Total Task Duration:** 108.494 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 4.340 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_results_FusedGdnGating_20261202_072900/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "current_version": 9,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version9",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_exec_time_us": null,
+            "best_version": null,
+            "deleted_count": 0,
+            "deleted_files": [],
+            "failed_count": 0,
+            "failed_files": [],
+            "message": "restored 12 file(s), deleted 0 stale file(s) from fused_gdn_gating_version7",
+            "op_name": "fused_gdn_gating",
+            "requested_version": "v7",
+            "restored_count": 12,
+            "restored_files": [
+              {
+                "bytes_written": 3489,
+                "changed": false,
+                "file_path": "op_host/fused_gdn_gating_def.cpp"
+              },
+              {
+                "bytes_written": 2210,
+                "changed": false,
+                "file_path": "op_host/fused_gdn_gating_infershape.cpp"
+              },
+              {
+                "bytes_written": 6775,
+                "changed": false,
+                "file_path": "op_host/fused_gdn_gating_tiling.cpp"
+              },
+              {
+                "bytes_written": 787,
+                "changed": false,
+                "file_path": "op_host/fused_gdn_gating_tiling.h"
+              },
+              {
+                "bytes_written": 4038,
+                "changed": false,
+                "file_path": "op_host/fused_gdn_gating_tiling_utils.h"
+              },
+              {
+                "bytes_written": 5535,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_fused_gdn_gating.cpp"
+              },
+              {
+                "bytes_written": 1848,
+                "changed": false,
+                "file_path": "op_host/op_api/aclnn_fused_gdn_gating.h"
+              },
+              {
+                "bytes_written": 2331,
+                "changed": false,
+                "file_path": "op_host/op_api/fused_gdn_gating.cpp"
+              },
+              {
+                "bytes_written": 793,
+                "changed": false,
+                "file_path": "op_host/op_api/fused_gdn_gating.h"
+              },
+              {
+                "bytes_written": 1877,
+                "changed": false,
+                "file_path": "op_kernel/fused_gdn_gating.cpp"
+              },
+              {
+                "bytes_written": 19712,
+                "changed": false,
+                "file_path": "op_kernel/fused_gdn_gating.h"
+              },
+              {
+                "bytes_written": 756,
+                "changed": false,
+                "file_path": "op_kernel/fused_gdn_gating_tiling_data.h"
+              }
+            ],
+            "restored_version": "fused_gdn_gating_version7",
+            "success": true,
+            "version_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+            "version_info": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "current_version": 8,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version8",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            },
+            "workspace_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/fused_gdn_gating/fused_gdn_gating"
+          },
+          "tool_name": "restore_op_version"
+        }
+      },
+      {
+        "evaluation_id": "RF002",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 4.385200000000001,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "updated": false
+            },
+            "duration_ms": 0.004385200000000001,
+            "exec_time_us": 4.385200000000001,
+            "exec_time_us_legacy": 109.63000000000001,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version10",
+              "version": 10
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/fused_gdn_gating/fused_gdn_gating",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_20261202_073100.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — fused_gdn_gating\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 25 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.912 | 2.028 | 0.591 | 0.292 | 0.651 | 0.325 | 0.133 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.056 | 2.245 | 0.622 | 0.277 | 0.612 | 0.270 | 0.232 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.840 | 2.040 | 0.591 | 0.290 | 0.685 | 0.340 | 0.131 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.188 | 2.882 | 0.592 | 0.206 | 0.575 | 0.228 | 0.092 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.356 | 3.006 | 0.597 | 0.199 | 0.561 | 0.207 | 0.089 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.172 | 2.878 | 0.590 | 0.205 | 0.560 | 0.232 | 0.092 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.156 | 2.855 | 0.590 | 0.207 | 0.579 | 0.215 | 0.094 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.096 | 2.793 | 0.590 | 0.211 | 0.613 | 0.229 | 0.097 |\n| FusedGdnGating | `32;17,32;17,32;32` | `1,17,32;1,17,32` | 2.428 | 1.801 | 0.439 | 0.244 | 0.743 | 0.318 | 0.134 |\n| FusedGdnGating | `4;37,4;37,4;4` | `1,37,4;1,37,4` | 4.716 | 3.518 | 0.658 | 0.188 | 0.413 | 0.508 | 0.189 |\n| FusedGdnGating | `6;37,6;37,6;6` | `1,37,6;1,37,6` | 4.696 | 3.481 | 0.659 | 0.190 | 0.419 | 0.496 | 0.197 |\n| FusedGdnGating | `8;37,8;37,8;8` | `1,37,8;1,37,8` | 4.556 | 3.248 | 0.595 | 0.183 | 0.451 | 0.467 | 0.203 |\n| FusedGdnGating | `12;37,12;37,12;12` | `1,37,12;1,37,12` | 3.980 | 3.021 | 0.658 | 0.218 | 0.486 | 0.432 | 0.208 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.708 | 2.649 | 0.595 | 0.225 | 0.555 | 0.231 | 0.181 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.816 | 2.064 | 0.590 | 0.286 | 0.682 | 0.340 | 0.129 |\n| FusedGdnGating | `64;37,64;37,64;64` | `1,37,64;1,37,64` | 2.708 | 2.017 | 0.593 | 0.295 | 0.679 | 0.382 | 0.082 |\n| FusedGdnGating | `128;37,128;37,128;128` | `1,37,128;1,37,128` | 2.764 | 2.067 | 0.714 | 0.346 | 0.675 | 0.354 | 0.075 |\n| FusedGdnGating | `32;1,32;1,32;32` | `1,1,32;1,1,32` | 2.096 | 1.593 | 0.323 | 0.203 | 0.810 | 0.372 | 0.075 |\n| FusedGdnGating | `32;7,32;7,32;32` | `1,7,32;1,7,32` | 2.364 | 1.807 | 0.441 | 0.244 | 0.719 | 0.364 | 0.124 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.824 | 2.039 | 0.590 | 0.290 | 0.676 | 0.333 | 0.132 |\n| FusedGdnGating | `32;128,32;128,32;32` | `1,128,32;1,128,32` | 3.284 | 2.429 | 0.893 | 0.368 | 0.629 | 0.271 | 0.117 |\n| FusedGdnGating | `32;512,32;512,32;32` | `1,512,32;1,512,32` | 4.620 | 3.453 | 1.497 | 0.434 | 0.571 | 0.205 | 0.091 |\n| FusedGdnGating | `32;4096,32;4096,32;32` | `1,4096,32;1,4096,32` | 9.020 | 7.339 | 3.770 | 0.514 | 0.397 | 0.219 | 0.129 |\n| FusedGdnGating | `32;256,32;256,32;32` | `1,256,32;1,256,32` | 4.560 | 2.895 | 0.887 | 0.307 | 0.667 | 0.220 | 0.096 |\n| FusedGdnGating | `32;16384,32;16384,32;32` | `1,16384,32;1,16384,32` | 18.712 | 17.076 | 10.461 | 0.613 | 0.295 | 0.227 | 0.215 |\n\n- **Total Task Duration:** 109.630 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 4.385 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_results_FusedGdnGating_20261202_073100/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "current_version": 10,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version10",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF003",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 4.3382000000000005,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "updated": false
+            },
+            "duration_ms": 0.0043382,
+            "exec_time_us": 4.3382000000000005,
+            "exec_time_us_legacy": 108.45499999999998,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version11",
+              "version": 11
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/fused_gdn_gating/fused_gdn_gating",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_20261202_073251.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — fused_gdn_gating\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 25 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.932 | 2.103 | 0.591 | 0.281 | 0.654 | 0.337 | 0.127 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.068 | 2.303 | 0.623 | 0.270 | 0.602 | 0.274 | 0.240 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.824 | 2.015 | 0.591 | 0.293 | 0.677 | 0.342 | 0.133 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 3.996 | 2.808 | 0.592 | 0.211 | 0.601 | 0.224 | 0.095 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.232 | 2.927 | 0.595 | 0.204 | 0.574 | 0.218 | 0.093 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.028 | 2.803 | 0.590 | 0.210 | 0.592 | 0.242 | 0.097 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.096 | 2.879 | 0.590 | 0.205 | 0.592 | 0.230 | 0.093 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.072 | 2.813 | 0.592 | 0.211 | 0.599 | 0.233 | 0.096 |\n| FusedGdnGating | `32;17,32;17,32;32` | `1,17,32;1,17,32` | 2.464 | 1.795 | 0.438 | 0.244 | 0.737 | 0.314 | 0.135 |\n| FusedGdnGating | `4;37,4;37,4;4` | `1,37,4;1,37,4` | 4.676 | 3.507 | 0.659 | 0.190 | 0.419 | 0.484 | 0.211 |\n| FusedGdnGating | `6;37,6;37,6;6` | `1,37,6;1,37,6` | 4.788 | 3.572 | 0.659 | 0.186 | 0.418 | 0.511 | 0.182 |\n| FusedGdnGating | `8;37,8;37,8;8` | `1,37,8;1,37,8` | 4.460 | 3.166 | 0.595 | 0.188 | 0.457 | 0.471 | 0.193 |\n| FusedGdnGating | `12;37,12;37,12;12` | `1,37,12;1,37,12` | 3.964 | 2.965 | 0.659 | 0.223 | 0.484 | 0.435 | 0.213 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.788 | 2.652 | 0.595 | 0.225 | 0.554 | 0.233 | 0.178 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.876 | 2.027 | 0.591 | 0.292 | 0.683 | 0.337 | 0.134 |\n| FusedGdnGating | `64;37,64;37,64;64` | `1,37,64;1,37,64` | 2.700 | 2.002 | 0.594 | 0.297 | 0.692 | 0.381 | 0.084 |\n| FusedGdnGating | `128;37,128;37,128;128` | `1,37,128;1,37,128` | 2.760 | 2.083 | 0.714 | 0.343 | 0.680 | 0.346 | 0.073 |\n| FusedGdnGating | `32;1,32;1,32;32` | `1,1,32;1,1,32` | 2.116 | 1.597 | 0.323 | 0.203 | 0.799 | 0.388 | 0.068 |\n| FusedGdnGating | `32;7,32;7,32;32` | `1,7,32;1,7,32` | 2.396 | 1.809 | 0.442 | 0.245 | 0.712 | 0.370 | 0.121 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.836 | 2.029 | 0.591 | 0.291 | 0.688 | 0.340 | 0.133 |\n| FusedGdnGating | `32;128,32;128,32;32` | `1,128,32;1,128,32` | 3.184 | 2.393 | 0.894 | 0.374 | 0.636 | 0.265 | 0.119 |\n| FusedGdnGating | `32;512,32;512,32;32` | `1,512,32;1,512,32` | 4.492 | 3.448 | 1.497 | 0.434 | 0.549 | 0.226 | 0.092 |\n| FusedGdnGating | `32;4096,32;4096,32;32` | `1,4096,32;1,4096,32` | 8.928 | 7.332 | 3.770 | 0.514 | 0.384 | 0.233 | 0.128 |\n| FusedGdnGating | `32;256,32;256,32;32` | `1,256,32;1,256,32` | 4.284 | 2.818 | 0.887 | 0.315 | 0.668 | 0.227 | 0.099 |\n| FusedGdnGating | `32;16384,32;16384,32;32` | `1,16384,32;1,16384,32` | 18.492 | 16.884 | 10.461 | 0.620 | 0.302 | 0.224 | 0.207 |\n\n- **Total Task Duration:** 108.455 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 4.338 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_results_FusedGdnGating_20261202_073251/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "current_version": 11,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version11",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF004",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 4.374808,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "updated": false
+            },
+            "duration_ms": 0.004374808,
+            "exec_time_us": 4.374808,
+            "exec_time_us_legacy": 109.3702,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version12",
+              "version": 12
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/fused_gdn_gating/fused_gdn_gating",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_20261202_073452.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — fused_gdn_gating\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 25 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.924 | 2.036 | 0.591 | 0.290 | 0.657 | 0.328 | 0.134 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.084 | 2.282 | 0.622 | 0.273 | 0.605 | 0.286 | 0.220 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.812 | 2.014 | 0.590 | 0.293 | 0.675 | 0.346 | 0.132 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.188 | 2.881 | 0.592 | 0.206 | 0.575 | 0.240 | 0.092 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.272 | 2.981 | 0.596 | 0.200 | 0.556 | 0.236 | 0.089 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.284 | 2.851 | 0.590 | 0.207 | 0.559 | 0.242 | 0.095 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.152 | 2.876 | 0.590 | 0.205 | 0.579 | 0.226 | 0.093 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 3.940 | 2.771 | 0.591 | 0.214 | 0.621 | 0.232 | 0.097 |\n| FusedGdnGating | `32;17,32;17,32;32` | `1,17,32;1,17,32` | 2.508 | 1.832 | 0.438 | 0.239 | 0.730 | 0.325 | 0.133 |\n| FusedGdnGating | `4;37,4;37,4;4` | `1,37,4;1,37,4` | 4.888 | 3.651 | 0.660 | 0.181 | 0.412 | 0.494 | 0.213 |\n| FusedGdnGating | `6;37,6;37,6;6` | `1,37,6;1,37,6` | 4.908 | 3.646 | 0.659 | 0.182 | 0.401 | 0.520 | 0.184 |\n| FusedGdnGating | `8;37,8;37,8;8` | `1,37,8;1,37,8` | 4.660 | 3.343 | 0.594 | 0.178 | 0.434 | 0.482 | 0.195 |\n| FusedGdnGating | `12;37,12;37,12;12` | `1,37,12;1,37,12` | 3.928 | 2.933 | 0.659 | 0.225 | 0.494 | 0.442 | 0.197 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.692 | 2.630 | 0.595 | 0.227 | 0.556 | 0.231 | 0.179 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.760 | 2.026 | 0.591 | 0.292 | 0.685 | 0.352 | 0.131 |\n| FusedGdnGating | `64;37,64;37,64;64` | `1,37,64;1,37,64` | 2.676 | 2.005 | 0.594 | 0.297 | 0.695 | 0.367 | 0.084 |\n| FusedGdnGating | `128;37,128;37,128;128` | `1,37,128;1,37,128` | 2.728 | 2.069 | 0.714 | 0.346 | 0.675 | 0.341 | 0.074 |\n| FusedGdnGating | `32;1,32;1,32;32` | `1,1,32;1,1,32` | 2.084 | 1.580 | 0.323 | 0.205 | 0.788 | 0.384 | 0.074 |\n| FusedGdnGating | `32;7,32;7,32;32` | `1,7,32;1,7,32` | 2.408 | 1.831 | 0.442 | 0.242 | 0.707 | 0.364 | 0.123 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.768 | 1.998 | 0.591 | 0.295 | 0.692 | 0.330 | 0.136 |\n| FusedGdnGating | `32;128,32;128,32;32` | `1,128,32;1,128,32` | 3.200 | 2.409 | 0.894 | 0.371 | 0.643 | 0.260 | 0.118 |\n| FusedGdnGating | `32;512,32;512,32;32` | `1,512,32;1,512,32` | 4.484 | 3.410 | 1.497 | 0.439 | 0.555 | 0.217 | 0.093 |\n| FusedGdnGating | `32;4096,32;4096,32;32` | `1,4096,32;1,4096,32` | 8.824 | 7.253 | 3.770 | 0.520 | 0.387 | 0.225 | 0.129 |\n| FusedGdnGating | `32;256,32;256,32;32` | `1,256,32;1,256,32` | 4.584 | 2.868 | 0.887 | 0.310 | 0.648 | 0.242 | 0.097 |\n| FusedGdnGating | `32;16384,32;16384,32;32` | `1,16384,32;1,16384,32` | 18.612 | 16.935 | 10.461 | 0.618 | 0.298 | 0.230 | 0.206 |\n\n- **Total Task Duration:** 109.370 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 4.375 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_results_FusedGdnGating_20261202_073452/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "current_version": 12,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version12",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      },
+      {
+        "evaluation_id": "RF005",
+        "status": "passed",
+        "correctness_passed": true,
+        "duration_us": 4.328728,
+        "profiling_protocol": {
+          "statistic": "mean",
+          "total_runs": 8,
+          "warmup_runs": 3
+        },
+        "version": "v7",
+        "backend_result": {
+          "success": true,
+          "tool_call_result": {
+            "best_update": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "updated": false
+            },
+            "duration_ms": 0.004328728,
+            "exec_time_us": 4.328728,
+            "exec_time_us_legacy": 108.2182,
+            "measured_runs": 5,
+            "message": "Profiling 报告生成成功",
+            "op_backup": {
+              "snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version13",
+              "version": 13
+            },
+            "op_root": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/fused_gdn_gating/fused_gdn_gating",
+            "op_source": "version",
+            "profiling_log_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_20261202_073656.log",
+            "profiling_protocol": {
+              "statistic": "mean",
+              "total_runs": 8,
+              "warmup_runs": 3
+            },
+            "profiling_report": "# 算子性能 Profiling 报告 — fused_gdn_gating\n\n## 各测试用例性能测试结果\n\n下表为每个测试用例（test case，按输入 shape 区分）的算子性能测试结果，共 25 个测试用例，采集共 8 个循环，已跳过前 3 个预热循环，对后 5 个循环取平均以抑制噪声；每行对应一个用例，各列含义见文末「列含义说明」。\n\n| Op Type | Input Shapes | Output Shapes | Task Duration (us) | AI Vector Time (us) | Vec Time (us) | Vec Ratio | AIV Scalar Ratio | AIV MTE2 Ratio | AIV MTE3 Ratio |\n|---|---|---|---|---|---|---|---|---|---|\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.880 | 2.059 | 0.591 | 0.287 | 0.651 | 0.324 | 0.129 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.032 | 2.310 | 0.624 | 0.270 | 0.590 | 0.259 | 0.267 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.796 | 1.976 | 0.591 | 0.299 | 0.687 | 0.331 | 0.133 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.048 | 2.820 | 0.592 | 0.210 | 0.583 | 0.255 | 0.093 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 3.972 | 2.746 | 0.594 | 0.216 | 0.602 | 0.225 | 0.096 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.160 | 2.851 | 0.591 | 0.207 | 0.560 | 0.231 | 0.093 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.140 | 2.879 | 0.590 | 0.205 | 0.574 | 0.224 | 0.092 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 4.028 | 2.767 | 0.592 | 0.214 | 0.596 | 0.240 | 0.096 |\n| FusedGdnGating | `32;17,32;17,32;32` | `1,17,32;1,17,32` | 2.404 | 1.750 | 0.439 | 0.251 | 0.760 | 0.312 | 0.126 |\n| FusedGdnGating | `4;37,4;37,4;4` | `1,37,4;1,37,4` | 4.616 | 3.403 | 0.659 | 0.194 | 0.429 | 0.454 | 0.231 |\n| FusedGdnGating | `6;37,6;37,6;6` | `1,37,6;1,37,6` | 4.716 | 3.492 | 0.659 | 0.189 | 0.416 | 0.442 | 0.255 |\n| FusedGdnGating | `8;37,8;37,8;8` | `1,37,8;1,37,8` | 4.172 | 3.014 | 0.595 | 0.198 | 0.495 | 0.442 | 0.197 |\n| FusedGdnGating | `12;37,12;37,12;12` | `1,37,12;1,37,12` | 3.844 | 2.970 | 0.660 | 0.223 | 0.505 | 0.416 | 0.208 |\n| FusedGdnGating | `16;37,16;37,16;16` | `1,37,16;1,37,16` | 3.808 | 2.671 | 0.595 | 0.223 | 0.547 | 0.228 | 0.179 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.788 | 2.080 | 0.591 | 0.284 | 0.686 | 0.335 | 0.126 |\n| FusedGdnGating | `64;37,64;37,64;64` | `1,37,64;1,37,64` | 2.780 | 2.024 | 0.594 | 0.294 | 0.682 | 0.384 | 0.082 |\n| FusedGdnGating | `128;37,128;37,128;128` | `1,37,128;1,37,128` | 2.720 | 2.056 | 0.714 | 0.348 | 0.683 | 0.339 | 0.074 |\n| FusedGdnGating | `32;1,32;1,32;32` | `1,1,32;1,1,32` | 2.092 | 1.567 | 0.322 | 0.206 | 0.794 | 0.376 | 0.079 |\n| FusedGdnGating | `32;7,32;7,32;32` | `1,7,32;1,7,32` | 2.404 | 1.831 | 0.442 | 0.242 | 0.708 | 0.350 | 0.131 |\n| FusedGdnGating | `32;37,32;37,32;32` | `1,37,32;1,37,32` | 2.792 | 2.029 | 0.591 | 0.291 | 0.690 | 0.340 | 0.132 |\n| FusedGdnGating | `32;128,32;128,32;32` | `1,128,32;1,128,32` | 3.280 | 2.465 | 0.893 | 0.363 | 0.628 | 0.275 | 0.115 |\n| FusedGdnGating | `32;512,32;512,32;32` | `1,512,32;1,512,32` | 4.512 | 3.425 | 1.497 | 0.437 | 0.563 | 0.212 | 0.090 |\n| FusedGdnGating | `32;4096,32;4096,32;32` | `1,4096,32;1,4096,32` | 8.856 | 7.240 | 3.770 | 0.521 | 0.393 | 0.221 | 0.126 |\n| FusedGdnGating | `32;256,32;256,32;32` | `1,256,32;1,256,32` | 4.628 | 2.887 | 0.888 | 0.308 | 0.652 | 0.236 | 0.096 |\n| FusedGdnGating | `32;16384,32;16384,32;32` | `1,16384,32;1,16384,32` | 18.749 | 17.113 | 10.461 | 0.611 | 0.295 | 0.229 | 0.213 |\n\n- **Total Task Duration:** 108.218 us\n- **Total Task Duration (native-aligned, sum of per-op mean):** 4.329 us\n\n## 列含义说明\n\n| 列名 | 含义 |\n|---|---|\n| Op Type | 算子类型（即 kernel 内核类型；同一算子在多 shape 下被测时该列重复）。 |\n| Input Shapes | 算子输入张量的维度（多个张量以 `;` 分隔，每个张量的各维以 `,` 分隔）。 |\n| Output Shapes | 算子输出张量的维度（格式同 Input Shapes；`-` 表示 profiler 未提供）。 |\n| Task Duration (us) | 任务执行总耗时（调度时间 + 首个核从启动到最晚结束的时间），单位 μs。 |\n| AI Vector Time (us) | AI Vector（AIV）上的平均执行耗时，基于 total_cycles 与 mix block dim 计算，单位 μs。 |\n| Vec Time (us) | Vector 单元执行耗时，单位 μs。 |\n| Vec Ratio | Vector 单元耗时占 AIV 总耗时的比例，反映向量计算密集度。 |\n| AIV Scalar Ratio | AIV 上 Scalar（标量）单元耗时占比。 |\n| AIV MTE2 Ratio | AIV 上 MTE2（外部存储→片上搬入）耗时占比。 |\n| AIV MTE3 Ratio | AIV 上 MTE3（片上→外部存储搬出）耗时占比。 |",
+            "profiling_report_path": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/profiling/fused_gdn_gating/profiling_results_FusedGdnGating_20261202_073656/mindstudio_profiler_output/profiling_report.md",
+            "status": "success",
+            "version_info": {
+              "best_exec_time_us": 4.294327999999999,
+              "best_snapshot_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version7",
+              "best_version": 7,
+              "current_version": 13,
+              "latest_snapshot": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup/fused_gdn_gating_version13",
+              "op_backup_dir": "/mnt/ascendgym_offline/repo/AscendGYM_HF_dataset/runs/SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/fused_gdn_gating-SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746/_stage/op_path_version/op_backup"
+            }
+          },
+          "tool_name": "ascend_code_profiling"
+        },
+        "restore_result": null
+      }
+    ],
+    "version": "v7"
+  },
+  "llm_rounds": 147,
+  "elapsed_seconds": 10408.172
+}

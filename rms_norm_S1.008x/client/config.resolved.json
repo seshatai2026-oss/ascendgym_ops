@@ -1,0 +1,49 @@
+{
+  "op_name": "rms_norm",
+  "llm_provider": "vllm",
+  "model_url": "http://8.6.99.151:8080/v1/chat/completions",
+  "model_name": "Seshat-kernel-suite-v1",
+  "tool_api": "http://127.0.0.1:54517/api/",
+  "candidate_evaluations_max": 80,
+  "candidate_solutions_target": 80,
+  "final_reprofile_count": 5,
+  "profiling_protocol": {
+    "total_runs": 8,
+    "warmup_runs": 3,
+    "statistic": "mean"
+  },
+  "backend_timeout_seconds": 21600,
+  "protocol_correction_max": 2,
+  "context_window_tokens": 262144,
+  "editable_paths": [
+    "op_host/CMakeLists.txt",
+    "op_host/config/ascend310p/rms_norm_binary.json",
+    "op_host/config/ascend910/rms_norm_binary.json",
+    "op_host/config/ascend910_93/rms_norm_binary.json",
+    "op_host/config/ascend910b/rms_norm_binary.json",
+    "op_host/config/ascend950/rms_norm_binary.json",
+    "op_host/config/kirin9030/rms_norm_binary.json",
+    "op_host/config/kirinx90/rms_norm_binary.json",
+    "op_host/rms_norm_def.cpp",
+    "op_host/rms_norm_infershape.cpp",
+    "op_host/rms_norm_tiling.cpp",
+    "op_host/rms_norm_tiling.h",
+    "op_host/rms_norm_tiling_arch35.cpp",
+    "op_kernel/arch35/rms_norm_regbase.h",
+    "op_kernel/arch35/rms_norm_regbase_common.h",
+    "op_kernel/arch35/rms_norm_regbase_perf.h",
+    "op_kernel/arch35/rms_norm_regbase_split_d.h",
+    "op_kernel/reduce_common.h",
+    "op_kernel/rms_norm.cpp",
+    "op_kernel/rms_norm.h",
+    "op_kernel/rms_norm_apt.cpp",
+    "op_kernel/rms_norm_base.h",
+    "op_kernel/rms_norm_merge_n.h",
+    "op_kernel/rms_norm_single_row.h",
+    "op_kernel/rms_norm_split_d.h",
+    "op_kernel/rms_norm_whole_reduce_sum.h"
+  ],
+  "test_paths": [
+    "op_speed_test/rms_norm_test.py"
+  ]
+}

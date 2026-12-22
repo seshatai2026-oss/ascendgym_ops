@@ -1,0 +1,30 @@
+{
+  "op": "hc_post",
+  "speedup": 1.15,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 9.53,
+    "version": "v1",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "best_verified": {
+    "duration_us": 8.289,
+    "version": "v6",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "candidate_evaluations": 11,
+  "summary": "Optimized hc_post (HC/MoE post-combine) from 9.519us to 8.088us (14.8% faster) via d-parallelism.\n\n## Root cause\nThe original kernel parallelized ONLY over the batch dimension (usedCoreNum = min(bs, coreNum)). For small-batch cases (bs=1, the production single-token shape), only 1 of ~48 AIV cores was used while the d-loop (d in 2048-element chunks) ran serially on that single core.\n\n## Optimization (op_kernel/hc_post_d_split.h + op_host/hc_post_tiling.cpp)\n1. **d-parallelism**: Split the d-loop into chunks and distributed (batch, dChunk) tasks across all cores. Each core processes a contiguous range of tasks (tasksPerCore = ceil(totalTasks/usedCoreNum)). Reused the original's proven DoCompute/DoBrcb/DoMal/DoAdd (broadcast + repeat vector ops) verbatim; only changed Init (full tensors, no per-core batch offset) and Process (task loop with per-batch post/comb setup).\n2. **Per-shape chunk size**: bs=1 uses 1024-element chunks (more cores, latency-bound); bs>=8 uses 2048 (limits per-chunk overhead). Chunk=4096 overflows the 256KB UB (~320KB needed), so 2048 is the max.\n3. Added totalTasks/tasksPerCore to the tiling data; kept the correct IMPL_OP_OPTILING registration.\n\n## Results (mean of 5 runs, 10 cases)\n- single_token (1,4096): 5.396 -> 3.348us\n- d7168 s=1 (1,7168): 8.192 -> 3.864us (2.1x)\n- d7168 s=64 (64,7168): 19.956 -> 17.117us\n- Total: 95.19 -> 80.88us (avg 9.519 -> 8.088us)\n\nAll correctness tests pass (bf16, rtol/atol 2e-2). Large-batch cases (bs=64) are memory-bound (MTE2 ratio ~0.48) and were left on the 2048 path; further gains would require cross-chunk pipelining rewrites (high risk).",
+  "independent_reeval": {
+    "date": "2026-12-14",
+    "environment": "ModelArts / SandboxFusion · Ascend910 · CANN 9.0.1 · Python 3.11.15",
+    "protocol": "msprof · 8 runs (3 warmup + 5 timed)",
+    "baseline_duration_us": 9.53,
+    "best_duration_us": 8.289,
+    "reeval_speedup": 1.15,
+    "retest_5x_status": "4/5 混合",
+    "stable_median_speedup": null
+  }
+}

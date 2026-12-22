@@ -1,0 +1,37 @@
+{
+  "op_name": "moe_fused_topk",
+  "llm_provider": "vllm",
+  "model_url": "http://8.6.98.215:8080/v1/chat/completions",
+  "model_name": "Seshat-kernel-suite-v1",
+  "tool_api": "http://127.0.0.1:44739/api/",
+  "candidate_evaluations_max": 80,
+  "candidate_solutions_target": 80,
+  "final_reprofile_count": 5,
+  "profiling_protocol": {
+    "total_runs": 8,
+    "warmup_runs": 3,
+    "statistic": "mean"
+  },
+  "backend_timeout_seconds": 21600,
+  "protocol_correction_max": 2,
+  "context_window_tokens": 262144,
+  "editable_paths": [
+    "op_host/CMakeLists.txt",
+    "op_host/config/ascend910_93/moe_fused_topk_binary.json",
+    "op_host/config/ascend910_93/moe_fused_topk_simplified_key.ini",
+    "op_host/config/ascend910b/moe_fused_topk_binary.json",
+    "op_host/config/ascend910b/moe_fused_topk_simplified_key.ini",
+    "op_host/moe_fused_topk_def.cpp",
+    "op_host/moe_fused_topk_tiling.cpp",
+    "op_host/moe_fused_topk_tiling.h",
+    "op_host/op_api/aclnn_moe_fused_topk.cpp",
+    "op_host/op_api/aclnn_moe_fused_topk.h",
+    "op_host/op_api/moe_fused_topk.cpp",
+    "op_host/op_api/moe_fused_topk.h",
+    "op_kernel/moe_fused_topk.cpp",
+    "op_kernel/moe_fused_topk.h"
+  ],
+  "test_paths": [
+    "op_speed_test/moe_fused_topk_test.py"
+  ]
+}

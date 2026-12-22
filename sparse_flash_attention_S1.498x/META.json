@@ -1,0 +1,30 @@
+{
+  "op": "sparse_flash_attention",
+  "speedup": 1.498,
+  "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+  "termination_reason": "completed",
+  "baseline": {
+    "duration_us": 28.4,
+    "version": "v1",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "best_verified": {
+    "duration_us": 18.963,
+    "version": "v4",
+    "status": "passed",
+    "source": "official_independent_reeval_2026-12-14"
+  },
+  "candidate_evaluations": 9,
+  "summary": "## sparse_flash_attention 优化总结\n\n**最终结果：best = 18.461µs（v4，sum of per-op mean）**\n\n### 指标构成分析\n该算子评测指标 = mean(SFA kernel) + mean(Cast ops)：\n- **SFA kernel**：~15.34µs（10 个 shape，12.2–20.4µs）——主要成本\n- **Cast ops**：~3.18µs（20 个 shape，每 case 2 个，query 同 shape）——**固定成本**，由图编译器插入（所有版本均存在，与我的改动无关；无法移除，因不能改测试/金标数据，且 def/aclnn 均未引入 cast）\n\n### 已应用的优化（v4）\n在 `op_host/sparse_flash_attention_tiling.cpp` 的 `InitParams()` 中实现**数据量感知的核数选择**：\n- 小数据量（`work = B*N1*S1 < 96`）：**4 核** —— 减少调度/启动开销（2 核实测严重回退，8 核过度调度）\n- 较大数据量：**8 核** —— 更好并行度（16 核实测回退）\n\n### 已排除的方案（均经真实 profiling 验证）\n| 版本 | 配置 | 结果 | 结论 |\n|---|---|---|---|\n| v4 | work<96→4核, 其余8核 | **18.461µs** | ✅ 最优 |\n| v5 | 最小 case 用 2 核 | 19.53µs | ❌ 2 核太少，小 case 回退 |\n| v6/v7/v8 | work<128→4核 | 18.52/18.72/18.82µs | ❌ work=96 在 4 核确有 ~0.3µs 真实收益，但被其他 case 噪声掩盖，净效果不如 v4 |\n| 16 核 | 大 case 用 16 核 | 更慢 | ❌ 过度调度 |\n\n### 未深入的原因\n- **SFA kernel 内部**：profiling 显示 vector-bound（Vec Ratio 0.5–3.07）、Scalar Ratio 高（0.4–0.68）、Cube Util 低（11–27%），这是稀疏索引离散访存的固有特征；官方 kernel 已针对指令缩减/搬运聚合做过细致优化，改动风险高、收益不确定。\n- **Cast 移除**：图编译器插入的固定开销，不在可修改范围内。\n\n### 结论\n在正确性（10 个用例全部通过 golden-compare）前提下，通过核数自适应将算子优化至 18.461µs。剩余成本由 SFA kernel 的稀疏访存固有开销与图编译器插入的固定 Cast 开销主导，进一步收益空间有限且风险高，故结束任务。",
+  "independent_reeval": {
+    "date": "2026-12-14",
+    "environment": "ModelArts / SandboxFusion · Ascend910 · CANN 9.0.1 · Python 3.11.15",
+    "protocol": "msprof · 8 runs (3 warmup + 5 timed)",
+    "baseline_duration_us": 28.4,
+    "best_duration_us": 18.963,
+    "reeval_speedup": 1.498,
+    "retest_5x_status": "5/5 完整",
+    "stable_median_speedup": 1.51
+  }
+}

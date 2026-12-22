@@ -1,0 +1,14 @@
+{"evaluation_id": "E0000", "evaluation_kind": "baseline", "status": "passed", "duration_us": 15.217129999999997, "version": "v1", "correctness_passed": true}
+{"evaluation_id": "E0001", "evaluation_kind": "candidate", "status": "compile_failed", "duration_us": null, "version": "v1", "correctness_passed": false}
+{"evaluation_id": "E0002", "evaluation_kind": "candidate", "status": "passed", "duration_us": 12.607850000000001, "version": "v2", "correctness_passed": true}
+{"evaluation_id": "E0003", "evaluation_kind": "candidate", "status": "passed", "duration_us": 10.504230000000002, "version": "v3", "correctness_passed": true}
+{"evaluation_id": "E0004", "evaluation_kind": "candidate", "status": "passed", "duration_us": 10.190439999999999, "version": "v4", "correctness_passed": true}
+{"evaluation_id": "E0005", "evaluation_kind": "candidate", "status": "passed", "duration_us": 9.65802, "version": "v5", "correctness_passed": true}
+{"evaluation_id": "E0006", "evaluation_kind": "candidate", "status": "passed", "duration_us": 9.634220000000003, "version": "v6", "correctness_passed": true}
+{"evaluation_id": "E0007", "evaluation_kind": "candidate", "status": "passed", "duration_us": 10.81243, "version": "v7", "correctness_passed": true}
+{"evaluation_id": "E0008", "evaluation_kind": "candidate", "status": "passed", "duration_us": 9.70802, "version": "v8", "correctness_passed": true}
+{"evaluation_id": "RF001", "evaluation_kind": "final", "status": "passed", "duration_us": 9.644939999999998, "version": "v6", "correctness_passed": true}
+{"evaluation_id": "RF002", "evaluation_kind": "final", "status": "passed", "duration_us": 9.880989999999999, "version": "v6", "correctness_passed": true}
+{"evaluation_id": "RF003", "evaluation_kind": "final", "status": "passed", "duration_us": 9.68142, "version": "v6", "correctness_passed": true}
+{"evaluation_id": "RF004", "evaluation_kind": "final", "status": "passed", "duration_us": 9.90136, "version": "v6", "correctness_passed": true}
+{"evaluation_id": "RF005", "evaluation_kind": "final", "status": "passed", "duration_us": 9.61404, "version": "v6", "correctness_passed": true}

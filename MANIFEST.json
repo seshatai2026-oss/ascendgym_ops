@@ -1,0 +1,207 @@
+{
+  "agent": "Seshat-kernel-suite-v1",
+  "note": "Official independent re-evaluation results (2026-12-14, AscendGYM Batch 1). Operators with re-evaluated speedup >= 1.0x are included.",
+  "evaluation": {
+    "date": "2026-12-14",
+    "environment": "ModelArts / SandboxFusion · Ascend910 · aarch64 · CANN 9.0.1 · Python 3.11.15",
+    "protocol": "msprof · 8 runs (3 warmup + 5 timed)",
+    "official_declared_best_gm_15of17": 1.1925,
+    "official_budget_best_gm_14of17": 1.2182,
+    "official_stable_5x_gm_8of17": 1.1478,
+    "total_tokens": 57223616
+  },
+  "n_ops": 13,
+  "excluded_ops": [
+    {
+      "op": "recurrent_gated_delta_rule",
+      "version": "v2",
+      "reason": "re-eval speedup 0.990x < 1.0x"
+    },
+    {
+      "op": "lightning_indexer",
+      "version": "v4",
+      "reason": "re-eval speedup 0.928x < 1.0x"
+    },
+    {
+      "op": "add_rms_norm",
+      "version": "v12",
+      "reason": "re-eval correctness failed (no valid speedup)"
+    },
+    {
+      "op": "rope_with_sin_cos_cache",
+      "version": "v2",
+      "reason": "re-eval baseline failed (no valid speedup)"
+    }
+  ],
+  "ops": [
+    {
+      "op": "clipped_swiglu",
+      "speedup": 1.81,
+      "baseline_us": 11.679,
+      "best_us": 6.451,
+      "stable_median_speedup": null,
+      "retest_5x_status": "4/5 混合",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v4",
+      "n_version_backups": 10,
+      "traj_bytes": 336093,
+      "folder": "clipped_swiglu_S1.810x"
+    },
+    {
+      "op": "fused_gdn_gating",
+      "speedup": 1.759,
+      "baseline_us": 7.603,
+      "best_us": 4.322,
+      "stable_median_speedup": null,
+      "retest_5x_status": "4/5 异常",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v7",
+      "n_version_backups": 13,
+      "traj_bytes": 615223,
+      "folder": "fused_gdn_gating_S1.759x"
+    },
+    {
+      "op": "sparse_flash_attention",
+      "speedup": 1.498,
+      "baseline_us": 28.4,
+      "best_us": 18.963,
+      "stable_median_speedup": 1.51,
+      "retest_5x_status": "5/5 完整",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v4",
+      "n_version_backups": 14,
+      "traj_bytes": 1382357,
+      "folder": "sparse_flash_attention_S1.498x"
+    },
+    {
+      "op": "moe_token_unpermute",
+      "speedup": 1.475,
+      "baseline_us": 8.069,
+      "best_us": 5.469,
+      "stable_median_speedup": 1.454,
+      "retest_5x_status": "5/5 完整",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v11",
+      "n_version_backups": 20,
+      "traj_bytes": 539159,
+      "folder": "moe_token_unpermute_S1.475x"
+    },
+    {
+      "op": "interleave_rope",
+      "speedup": 1.301,
+      "baseline_us": 19.527,
+      "best_us": 15.005,
+      "stable_median_speedup": null,
+      "retest_5x_status": "4/5 异常",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v6",
+      "n_version_backups": 11,
+      "traj_bytes": 354625,
+      "folder": "interleave_rope_S1.301x"
+    },
+    {
+      "op": "qkv_rms_norm_rope_cache",
+      "speedup": 1.211,
+      "baseline_us": 14.53,
+      "best_us": 11.999,
+      "stable_median_speedup": 1.217,
+      "retest_5x_status": "5/5 完整",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v10",
+      "n_version_backups": 16,
+      "traj_bytes": 1374556,
+      "folder": "qkv_rms_norm_rope_cache_S1.211x"
+    },
+    {
+      "op": "hc_post",
+      "speedup": 1.15,
+      "baseline_us": 9.53,
+      "best_us": 8.289,
+      "stable_median_speedup": null,
+      "retest_5x_status": "4/5 混合",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v6",
+      "n_version_backups": 11,
+      "traj_bytes": 1728346,
+      "folder": "hc_post_S1.150x"
+    },
+    {
+      "op": "mla_prolog",
+      "speedup": 1.063,
+      "baseline_us": 37.108,
+      "best_us": 34.914,
+      "stable_median_speedup": 1.006,
+      "retest_5x_status": "5/5 完整",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v3",
+      "n_version_backups": 8,
+      "traj_bytes": 1050857,
+      "folder": "mla_prolog_S1.063x"
+    },
+    {
+      "op": "hc_pre_sinkhorn",
+      "speedup": 1.058,
+      "baseline_us": 8.136,
+      "best_us": 7.688,
+      "stable_median_speedup": 1.057,
+      "retest_5x_status": "5/5 完整",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v3",
+      "n_version_backups": 8,
+      "traj_bytes": 897255,
+      "folder": "hc_pre_sinkhorn_S1.058x"
+    },
+    {
+      "op": "moe_fused_topk",
+      "speedup": 1.032,
+      "baseline_us": 10.807,
+      "best_us": 10.472,
+      "stable_median_speedup": 1.074,
+      "retest_5x_status": "5/5 完整",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v6",
+      "n_version_backups": 13,
+      "traj_bytes": 458035,
+      "folder": "moe_fused_topk_S1.032x"
+    },
+    {
+      "op": "moe_gating_top_k",
+      "speedup": 1.014,
+      "baseline_us": 6.356,
+      "best_us": 6.266,
+      "stable_median_speedup": 0.996,
+      "retest_5x_status": "5/5 完整",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v2",
+      "n_version_backups": 7,
+      "traj_bytes": 559994,
+      "folder": "moe_gating_top_k_S1.014x"
+    },
+    {
+      "op": "swi_glu",
+      "speedup": 1.009,
+      "baseline_us": 5.611,
+      "best_us": 5.563,
+      "stable_median_speedup": null,
+      "retest_5x_status": "4/5 混合",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261201-202746",
+      "best_version": "v7",
+      "n_version_backups": 13,
+      "traj_bytes": 311478,
+      "folder": "swi_glu_S1.009x"
+    },
+    {
+      "op": "rms_norm",
+      "speedup": 1.008,
+      "baseline_us": 11.526,
+      "best_us": 11.436,
+      "stable_median_speedup": 0.991,
+      "retest_5x_status": "5/5 完整",
+      "run_tag": "SESHAT-KERNEL-SUITE-V1-RUN-20261130-015206",
+      "best_version": "v4",
+      "n_version_backups": 11,
+      "traj_bytes": 619033,
+      "folder": "rms_norm_S1.008x"
+    }
+  ]
+}
