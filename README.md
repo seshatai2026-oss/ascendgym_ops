@@ -51,26 +51,26 @@ In modern LLM and Mixture-of-Experts (MoE) architectures, memory-bandwidth-bound
 
 > Latency unit: **µs**. Values below are taken directly from the official AscendGYM independent re-evaluation report (`2026-12-14`).
 
-| # | Operator | Version | Baseline (µs) | Re-eval (µs) | Re-eval Speedup | Visual | Stable Median | 5× Retest | Source |
-| :-: | :--- | :---: | :---: | :---: | :---: | :--- | :---: | :---: | :---: |
-| 1 | `clipped_swiglu` | `v4` | 11.679 | 6.451 | **1.810×** | `████████████████` | — | 4/5 Mixed | [Open](clipped_swiglu_S1.810x/) |
-| 2 | `fused_gdn_gating` | `v7` | 7.603 | 4.322 | **1.759×** | `████████████████` | — | 4/5 Anomaly | [Open](fused_gdn_gating_S1.759x/) |
-| 3 | `sparse_flash_attention` | `v4` | 28.400 | 18.963 | **1.498×** | `█████████████░░░` | **1.510×** | 5/5 Complete | [Open](sparse_flash_attention_S1.498x/) |
-| 4 | `moe_token_unpermute` | `v11` | 8.069 | 5.469 | **1.475×** | `█████████████░░░` | **1.454×** | 5/5 Complete | [Open](moe_token_unpermute_S1.475x/) |
-| 5 | `interleave_rope` | `v6` | 19.527 | 15.005 | **1.301×** | `████████████░░░░` | — | 4/5 Anomaly | [Open](interleave_rope_S1.301x/) |
-| 6 | `qkv_rms_norm_rope_cache` | `v10` | 14.530 | 11.999 | **1.211×** | `███████████░░░░░` | **1.217×** | 5/5 Complete | [Open](qkv_rms_norm_rope_cache_S1.211x/) |
-| 7 | `hc_post` | `v6` | 9.530 | 8.289 | **1.150×** | `██████████░░░░░░` | — | 4/5 Mixed | [Open](hc_post_S1.150x/) |
-| 8 | `mla_prolog` | `v3` | 37.108 | 34.914 | **1.063×** | `█████████░░░░░░░` | **1.006×** | 5/5 Complete | [Open](mla_prolog_S1.063x/) |
-| 9 | `hc_pre_sinkhorn` | `v3` | 8.136 | 7.688 | **1.058×** | `█████████░░░░░░░` | **1.057×** | 5/5 Complete | [Open](hc_pre_sinkhorn_S1.058x/) |
-| 10 | `moe_fused_topk` | `v6` | 10.807 | 10.472 | **1.032×** | `█████████░░░░░░░` | **1.074×** | 5/5 Complete | [Open](moe_fused_topk_S1.032x/) |
-| 11 | `moe_gating_top_k` | `v2` | 6.356 | 6.266 | **1.014×** | `█████████░░░░░░░` | **0.996×** | 5/5 Complete | [Open](moe_gating_top_k_S1.014x/) |
-| 12 | `swi_glu` | `v7` | 5.611 | 5.563 | **1.009×** | `█████████░░░░░░░` | — | 4/5 Mixed | [Open](swi_glu_S1.009x/) |
-| 13 | `rms_norm` | `v4` | 11.526 | 11.436 | **1.008×** | `█████████░░░░░░░` | **0.991×** | 5/5 Complete | [Open](rms_norm_S1.008x/) |
+| # | Operator | Version | Baseline (µs) | Re-eval (µs) | Re-eval Speedup | Visual | Stable Median | 5× Retest | Opt Time | Source |
+| :-: | :--- | :---: | :---: | :---: | :---: | :--- | :---: | :---: | :---: | :---: |
+| 1 | `clipped_swiglu` | `v4` | 11.679 | 6.451 | **1.810×** | `████████████████` | — | 4/5 Mixed | 46m 15s | [Open](clipped_swiglu_S1.810x/) |
+| 2 | `fused_gdn_gating` | `v7` | 7.603 | 4.322 | **1.759×** | `████████████████` | — | 4/5 Anomaly | 2h 43m 43s | [Open](fused_gdn_gating_S1.759x/) |
+| 3 | `sparse_flash_attention` | `v4` | 28.400 | 18.963 | **1.498×** | `█████████████░░░` | **1.510×** | 5/5 Complete | 1h 51m 21s | [Open](sparse_flash_attention_S1.498x/) |
+| 4 | `moe_token_unpermute` | `v11` | 8.069 | 5.469 | **1.475×** | `█████████████░░░` | **1.454×** | 5/5 Complete | 1h 40m 26s | [Open](moe_token_unpermute_S1.475x/) |
+| 5 | `interleave_rope` | `v6` | 19.527 | 15.005 | **1.301×** | `████████████░░░░` | — | 4/5 Anomaly | 1h 10m 12s | [Open](interleave_rope_S1.301x/) |
+| 6 | `qkv_rms_norm_rope_cache` | `v10` | 14.530 | 11.999 | **1.211×** | `███████████░░░░░` | **1.217×** | 5/5 Complete | 4h 52m 51s | [Open](qkv_rms_norm_rope_cache_S1.211x/) |
+| 7 | `hc_post` | `v6` | 9.530 | 8.289 | **1.150×** | `██████████░░░░░░` | — | 4/5 Mixed | 2h 18m 41s | [Open](hc_post_S1.150x/) |
+| 8 | `mla_prolog` | `v3` | 37.108 | 34.914 | **1.063×** | `█████████░░░░░░░` | **1.006×** | 5/5 Complete | 1h 05m 56s | [Open](mla_prolog_S1.063x/) |
+| 9 | `hc_pre_sinkhorn` | `v3` | 8.136 | 7.688 | **1.058×** | `█████████░░░░░░░` | **1.057×** | 5/5 Complete | 2h 55m 34s | [Open](hc_pre_sinkhorn_S1.058x/) |
+| 10 | `moe_fused_topk` | `v6` | 10.807 | 10.472 | **1.032×** | `█████████░░░░░░░` | **1.074×** | 5/5 Complete | 1h 43m 45s | [Open](moe_fused_topk_S1.032x/) |
+| 11 | `moe_gating_top_k` | `v2` | 6.356 | 6.266 | **1.014×** | `█████████░░░░░░░` | **0.996×** | 5/5 Complete | 2h 05m 28s | [Open](moe_gating_top_k_S1.014x/) |
+| 12 | `swi_glu` | `v7` | 5.611 | 5.563 | **1.009×** | `█████████░░░░░░░` | — | 4/5 Mixed | 1h 08m 00s | [Open](swi_glu_S1.009x/) |
+| 13 | `rms_norm` | `v4` | 11.526 | 11.436 | **1.008×** | `█████████░░░░░░░` | **0.991×** | 5/5 Complete | 3h 04m 02s | [Open](rms_norm_S1.008x/) |
 
 <sub>**Notes:**</sub><br />
 <sub>• `5/5 Complete`: passed all 5 additional stability retests; `4/5 Mixed`: same source had both pass and correctness failure across retests; `4/5 Anomaly`: retest included other invalid/device-anomaly results.</sub><br />
 <sub>• Four operators from the original 17-op batch are excluded because their official re-evaluated speedup was below `1.0×` or lacked a valid paired measurement: `recurrent_gated_delta_rule` (`0.990×`), `lightning_indexer` (`0.928×`), `add_rms_norm` (correctness failed), and `rope_with_sin_cos_cache` (baseline failed).</sub><br />
-<sub>• Official full-batch summary (`2026-12-14`): Declared best GM = **`1.1925×`** (15/17), budget-constrained best GM = **`1.2182×`** (14/17), 5× stable retest GM = **`1.1478×`** (8/17), raw tokens = `57.224M`.</sub>
+<sub>• Official full-batch summary (`2026-12-14`): Declared best GM = **`1.1925×`** (15/17), budget-constrained best GM = **`1.2182×`** (14/17), 5× stable retest GM = **`1.1478×`** (8/17), raw tokens = `57.224M`. `Opt Time` is the per-operator trajectory `elapsed_seconds` (13 included ops: total `27h 26m 21s`, mean `2h 06m 38s`).</sub>
 
 ---
 

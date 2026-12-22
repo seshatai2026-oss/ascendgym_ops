@@ -8,7 +8,10 @@
     "official_declared_best_gm_15of17": 1.1925,
     "official_budget_best_gm_14of17": 1.2182,
     "official_stable_5x_gm_8of17": 1.1478,
-    "total_tokens": 57223616
+    "total_tokens": 57223616,
+    "included_13_total_opt_time_seconds": 98781.3,
+    "included_13_total_opt_time": "27h 26m 21s",
+    "included_13_mean_opt_time": "2h 06m 38s"
   },
   "n_ops": 13,
   "excluded_ops": [
@@ -45,7 +48,9 @@
       "best_version": "v4",
       "n_version_backups": 10,
       "traj_bytes": 336093,
-      "folder": "clipped_swiglu_S1.810x"
+      "folder": "clipped_swiglu_S1.810x",
+      "opt_time_seconds": 2775.5,
+      "opt_time": "46m 15s"
     },
     {
       "op": "fused_gdn_gating",
@@ -58,7 +63,9 @@
       "best_version": "v7",
       "n_version_backups": 13,
       "traj_bytes": 615223,
-      "folder": "fused_gdn_gating_S1.759x"
+      "folder": "fused_gdn_gating_S1.759x",
+      "opt_time_seconds": 9824.0,
+      "opt_time": "2h 43m 43s"
     },
     {
       "op": "sparse_flash_attention",
@@ -71,7 +78,9 @@
       "best_version": "v4",
       "n_version_backups": 14,
       "traj_bytes": 1382357,
-      "folder": "sparse_flash_attention_S1.498x"
+      "folder": "sparse_flash_attention_S1.498x",
+      "opt_time_seconds": 6681.4,
+      "opt_time": "1h 51m 21s"
     },
     {
       "op": "moe_token_unpermute",
@@ -84,7 +93,9 @@
       "best_version": "v11",
       "n_version_backups": 20,
       "traj_bytes": 539159,
-      "folder": "moe_token_unpermute_S1.475x"
+      "folder": "moe_token_unpermute_S1.475x",
+      "opt_time_seconds": 6026.6,
+      "opt_time": "1h 40m 26s"
     },
     {
       "op": "interleave_rope",
@@ -97,7 +108,9 @@
       "best_version": "v6",
       "n_version_backups": 11,
       "traj_bytes": 354625,
-      "folder": "interleave_rope_S1.301x"
+      "folder": "interleave_rope_S1.301x",
+      "opt_time_seconds": 4212.2,
+      "opt_time": "1h 10m 12s"
     },
     {
       "op": "qkv_rms_norm_rope_cache",
@@ -110,7 +123,9 @@
       "best_version": "v10",
       "n_version_backups": 16,
       "traj_bytes": 1374556,
-      "folder": "qkv_rms_norm_rope_cache_S1.211x"
+      "folder": "qkv_rms_norm_rope_cache_S1.211x",
+      "opt_time_seconds": 17571.7,
+      "opt_time": "4h 52m 51s"
     },
     {
       "op": "hc_post",
@@ -123,7 +138,9 @@
       "best_version": "v6",
       "n_version_backups": 11,
       "traj_bytes": 1728346,
-      "folder": "hc_post_S1.150x"
+      "folder": "hc_post_S1.150x",
+      "opt_time_seconds": 8321.8,
+      "opt_time": "2h 18m 41s"
     },
     {
       "op": "mla_prolog",
@@ -136,7 +153,9 @@
       "best_version": "v3",
       "n_version_backups": 8,
       "traj_bytes": 1050857,
-      "folder": "mla_prolog_S1.063x"
+      "folder": "mla_prolog_S1.063x",
+      "opt_time_seconds": 3956.4,
+      "opt_time": "1h 05m 56s"
     },
     {
       "op": "hc_pre_sinkhorn",
@@ -149,7 +168,9 @@
       "best_version": "v3",
       "n_version_backups": 8,
       "traj_bytes": 897255,
-      "folder": "hc_pre_sinkhorn_S1.058x"
+      "folder": "hc_pre_sinkhorn_S1.058x",
+      "opt_time_seconds": 10534.2,
+      "opt_time": "2h 55m 34s"
     },
     {
       "op": "moe_fused_topk",
@@ -162,7 +183,9 @@
       "best_version": "v6",
       "n_version_backups": 13,
       "traj_bytes": 458035,
-      "folder": "moe_fused_topk_S1.032x"
+      "folder": "moe_fused_topk_S1.032x",
+      "opt_time_seconds": 6226.0,
+      "opt_time": "1h 43m 45s"
     },
     {
       "op": "moe_gating_top_k",
@@ -175,7 +198,9 @@
       "best_version": "v2",
       "n_version_backups": 7,
       "traj_bytes": 559994,
-      "folder": "moe_gating_top_k_S1.014x"
+      "folder": "moe_gating_top_k_S1.014x",
+      "opt_time_seconds": 7528.5,
+      "opt_time": "2h 05m 28s"
     },
     {
       "op": "swi_glu",
@@ -188,7 +213,9 @@
       "best_version": "v7",
       "n_version_backups": 13,
       "traj_bytes": 311478,
-      "folder": "swi_glu_S1.009x"
+      "folder": "swi_glu_S1.009x",
+      "opt_time_seconds": 4080.6,
+      "opt_time": "1h 08m 00s"
     },
     {
       "op": "rms_norm",
@@ -201,7 +228,9 @@
       "best_version": "v4",
       "n_version_backups": 11,
       "traj_bytes": 619033,
-      "folder": "rms_norm_S1.008x"
+      "folder": "rms_norm_S1.008x",
+      "opt_time_seconds": 11042.4,
+      "opt_time": "3h 04m 02s"
     }
   ]
 }
